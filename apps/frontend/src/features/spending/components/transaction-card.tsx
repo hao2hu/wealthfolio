@@ -50,6 +50,7 @@ interface TransactionCardProps {
   onCreateLabel: (name: string) => Promise<void> | void;
   onMarkReimbursement: (row: TransactionRowVM) => void;
   onEditSplits: (row: TransactionRowVM) => void;
+  onEditDetails: (row: TransactionRowVM) => void;
   onEdit: (row: TransactionRowVM) => void;
   onDuplicate: (row: TransactionRowVM) => void;
   onDelete: (row: TransactionRowVM) => void;
@@ -77,6 +78,7 @@ function TransactionCardImpl({
   onCreateLabel,
   onMarkReimbursement,
   onEditSplits,
+  onEditDetails,
   onEdit,
   onDuplicate,
   onDelete,
@@ -259,9 +261,13 @@ function TransactionCardImpl({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => onEditDetails(row)}>
+              <Icons.ReceiptText className="mr-2 h-4 w-4" aria-hidden="true" />
+              Edit transaction details
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onEdit(row)}>
               <Icons.Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
-              {t("common:edit")}
+              Edit accounting entry
             </DropdownMenuItem>
             {canMarkReimbursement && (
               <DropdownMenuItem onClick={() => onMarkReimbursement(row)}>

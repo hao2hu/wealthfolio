@@ -46,6 +46,7 @@ import { ActivityType } from "@/lib/constants";
 import type { AmountRange } from "./amount-range-filter";
 import { DeleteTransactionsDialog, type DeletePreview } from "./delete-transactions-dialog";
 import { TransactionCard } from "./transaction-card";
+import { TransactionDetailsDialog } from "./transaction-details-dialog";
 import { TransactionRow } from "./transaction-row";
 import { SplitTransactionSheet } from "./split-transaction-sheet";
 import { TransactionsBulkBar } from "./transactions-bulk-bar";
@@ -214,6 +215,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     const applyingUrlParamsRef = useRef(false);
 
     const [editingActivity, setEditingActivity] = useState<TransactionRowVM | undefined>();
+    const [editingDetails, setEditingDetails] = useState<TransactionRowVM | null>(null);
     const [splittingActivity, setSplittingActivity] = useState<TransactionRowVM | null>(null);
     const [showForm, setShowForm] = useState(false);
     const [showTransferForm, setShowTransferForm] = useState(false);
@@ -948,6 +950,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
             }}
             onMarkReimbursement={(row) => markReimbursementMutation.mutate(row)}
             onEditSplits={setSplittingActivity}
+            onEditDetails={setEditingDetails}
             onEdit={handleEditRow}
             onDuplicate={handleDuplicate}
             onDelete={handleDeleteRow}
@@ -1127,6 +1130,13 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
           onOpenChange={setShowForm}
           activity={editingActivityForForm}
           onTransferClick={handleTransferClick}
+        />
+
+        <TransactionDetailsDialog
+          transaction={editingDetails?.transaction ?? null}
+          onOpenChange={(open) => {
+            if (!open) setEditingDetails(null);
+          }}
         />
 
         <SplitTransactionSheet
