@@ -365,11 +365,14 @@ NSDictionary *BuildNeutralBundle(RLMRealm *realm, NSUInteger seedLimit) {
     for (id account in RLMGetObjects(realm, @"AHAccount", nil)) {
         if (![accountIds containsObject:StringValue(account, @"identifier")]) continue;
         NSString *unitId = LinkIdentifier(account, @"mainCurrency", @"code");
+        id group = NullableValue(account, @"group");
         if (unitId.length > 0) [unitIds addObject:unitId];
         [accounts addObject:@{
             @"sourceId": StringValue(account, @"identifier"),
             @"name": StringValue(account, @"name"),
             @"description": StringValue(account, @"desc"),
+            @"groupId": group == nil ? @"" : StringValue(group, @"identifier"),
+            @"groupName": group == nil ? @"" : StringValue(group, @"name"),
             @"mainUnitId": unitId,
             @"rawType": NullableValue(account, @"type") ?: @0,
             @"isArchived": NullableValue(account, @"isArchived") ?: @NO,

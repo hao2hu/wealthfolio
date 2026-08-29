@@ -92,6 +92,10 @@ struct Account {
     #[serde(default)]
     name: String,
     #[serde(default)]
+    group_id: String,
+    #[serde(default)]
+    group_name: String,
+    #[serde(default)]
     main_unit_id: String,
     #[serde(default)]
     is_credit_account: bool,
@@ -370,6 +374,8 @@ struct ImportCsvRow {
 struct MappingAccountOutput {
     source_account_id: String,
     source_account_name: String,
+    source_account_group_id: String,
+    source_account_group_name: String,
     file: String,
     row_count: usize,
     units: Vec<String>,
@@ -1473,6 +1479,8 @@ fn write_import_mapping(bundle: &NeutralBundle, mapping_path: &Path, output: &Pa
         account_outputs.push(MappingAccountOutput {
             source_account_id: account.source_id.clone(),
             source_account_name: account.name.clone(),
+            source_account_group_id: account.group_id.clone(),
+            source_account_group_name: account.group_name.clone(),
             file,
             row_count: rows.len(),
             units,

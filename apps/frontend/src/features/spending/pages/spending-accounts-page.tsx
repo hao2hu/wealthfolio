@@ -68,10 +68,21 @@ export default function SpendingAccountsPage() {
   const groups = useMemo(() => {
     const grouped = new Map<string, typeof selectedAccounts>();
     selectedAccounts.forEach((account) => {
-      const group = defaultGroupForAccountType(account.accountType);
+      const group = account.group?.trim() || defaultGroupForAccountType(account.accountType);
       grouped.set(group, [...(grouped.get(group) ?? []), account]);
     });
-    return [...grouped.entries()];
+    const preferredOrder = ["Cash", "Points", "Life / Giftcard", "Credit"];
+    return [...grouped.entries()].sort(([left], [right]) => {
+      const leftIndex = preferredOrder.indexOf(left);
+      const rightIndex = preferredOrder.indexOf(right);
+      if (leftIndex !== -1 || rightIndex !== -1) {
+        return (
+          (leftIndex === -1 ? preferredOrder.length : leftIndex) -
+          (rightIndex === -1 ? preferredOrder.length : rightIndex)
+        );
+      }
+      return left.localeCompare(right);
+    });
   }, [selectedAccounts]);
   const accountIdsForValuation = useMemo(
     () => selectedAccounts.map((account) => account.id),
@@ -124,7 +135,8 @@ export default function SpendingAccountsPage() {
         <div>
           <h2 className="font-serif text-xl font-medium">Accounts in this workspace</h2>
           <p className="text-muted-foreground mt-1 text-sm">
-            Cash and credit cards keep their own balance and transaction semantics.
+            Cash, points, stored value, and credit stay organized without losing their accounting
+            semantics.
           </p>
         </div>
 
@@ -146,7 +158,7 @@ export default function SpendingAccountsPage() {
             <aside className="bg-card overflow-hidden rounded-xl border lg:sticky lg:top-4">
               <div className="border-b p-4">
                 <p className="text-sm font-medium">{selectedAccounts.length} accounts</p>
-                <p className="text-muted-foreground mt-1 text-xs">Grouped by accounting type</p>
+                <p className="text-muted-foreground mt-1 text-xs">Grouped by account group</p>
               </div>
               <div className="max-h-[18rem] overflow-y-auto p-2 lg:max-h-[40rem]">
                 {groups.map(([group, groupAccounts]) => (
