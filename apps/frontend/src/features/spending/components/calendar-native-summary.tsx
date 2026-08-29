@@ -39,20 +39,20 @@ export function CalendarNativeSummary({
             Native units · internal transfers excluded
           </p>
         </div>
-        <p
-          className={cn(
-            "rounded-full px-2 py-1 text-[10px]",
-            summary.missingFxCount > 0
-              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-              : "bg-muted text-muted-foreground",
-          )}
-        >
-          {summary.missingFxCount > 0
-            ? `${summary.missingFxCount} missing account FX`
-            : summary.conversionNeededCount > 0
-              ? "Account FX covered"
-              : "No FX conversion needed"}
-        </p>
+        {(summary.missingFxCount > 0 || summary.conversionNeededCount > 0) && (
+          <p
+            className={cn(
+              "rounded-full px-2 py-1 text-[10px]",
+              summary.missingFxCount > 0
+                ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                : "bg-muted text-muted-foreground",
+            )}
+          >
+            {summary.missingFxCount > 0
+              ? `${summary.missingFxCount} missing account FX`
+              : "Account FX covered"}
+          </p>
+        )}
       </div>
       <div
         className={cn("mt-3 grid gap-2", compact ? "grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3")}
