@@ -28,6 +28,21 @@ pub struct PeriodSummary {
     pub net: f64,
     /// Count of activities included
     pub count: usize,
+    /// Conversion coverage for amounts included in the converted fields.
+    #[serde(default)]
+    pub conversion_coverage: ConversionCoverage,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversionCoverage {
+    pub reporting_unit: String,
+    pub included_activity_count: usize,
+    pub excluded_activity_count: usize,
+    pub missing_conversions: Vec<String>,
+    /// Native signed totals excluded from converted results, keyed by unit.
+    pub excluded_native_totals: HashMap<String, f64>,
+    pub coverage_ratio: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +157,43 @@ pub struct EventSummariesRequest {
     pub end_date: Option<String>,
     /// Defaults to base currency (set by caller)
     pub currency: Option<String>,
+}
+
+// ----------------- LabelSpendingSummary (overlapping/non-additive) -----------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelSpendingSummary {
+    pub label_id: String,
+    pub label_name: String,
+    pub description: Option<String>,
+    pub color: Option<String>,
+    pub starts_on: Option<String>,
+    pub ends_on: Option<String>,
+    pub observed_start_date: Option<String>,
+    pub observed_end_date: Option<String>,
+    pub total_spending: f64,
+    pub record_count: usize,
+    pub activity_count: usize,
+    pub reporting_unit: String,
+    /// Labels overlap, so totals across this dimension must not be summed.
+    pub additive: bool,
+    pub conversion_coverage: ConversionCoverage,
+    pub by_category: HashMap<String, EventCategorySpending>,
+    pub daily_spending: HashMap<String, f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LabelSummariesRequest {
+    pub label_ids: Option<Vec<String>>,
+    /// Select labels whose optional bounds overlap this RFC3339 window.
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub reporting_unit: Option<String>,
+    /// Calendar/timeline callers use this to exclude unbounded labels.
+    #[serde(default)]
+    pub dated_only: bool,
 }
 
 /// One spending summary for a named period (TOTAL, YTD, LAST_YEAR, TWO_YEARS_AGO).

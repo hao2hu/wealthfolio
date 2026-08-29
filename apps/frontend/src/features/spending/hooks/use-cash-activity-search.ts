@@ -47,10 +47,14 @@ export function useCashActivitySearch(
     [query.data],
   );
   const totalCount = query.data?.pages[0]?.totalCount ?? 0;
+  const transactionCount = query.data?.pages[0]?.transactionCount ?? totalCount;
+  const activityCount = query.data?.pages[0]?.activityCount ?? totalCount;
 
   return {
     items,
     totalCount,
+    transactionCount,
+    activityCount,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     isFetchingNextPage: query.isFetchingNextPage,

@@ -20,6 +20,8 @@ use wealthfolio_spending::cash_activities::{CashActivityService, CashActivitySer
 use wealthfolio_spending::categorization_rules::{
     CategorizationRulesService, CategorizationRulesServiceTrait,
 };
+use wealthfolio_spending::schedules::{SpendingScheduleService, SpendingScheduleServiceTrait};
+use wealthfolio_spending::semantic::{SemanticSpendingService, SemanticSpendingServiceTrait};
 
 /// Tauri-side implementation of AiEnvironment.
 ///
@@ -27,6 +29,7 @@ use wealthfolio_spending::categorization_rules::{
 /// to the AI crate for tool execution.
 pub struct TauriAiEnvironment {
     base_currency: Arc<RwLock<String>>,
+    timezone: Arc<RwLock<String>>,
     account_service: Arc<dyn AccountServiceTrait + Send + Sync>,
     activity_service: Arc<dyn ActivityServiceTrait + Send + Sync>,
     holdings_service: Arc<dyn HoldingsServiceTrait + Send + Sync>,
@@ -46,6 +49,8 @@ pub struct TauriAiEnvironment {
     net_worth_service: Arc<dyn NetWorthServiceTrait + Send + Sync>,
     contribution_limit_service: Arc<dyn ContributionLimitServiceTrait + Send + Sync>,
     cash_activity_service: Arc<CashActivityService>,
+    semantic_spending_service: Arc<SemanticSpendingService>,
+    spending_schedule_service: Arc<SpendingScheduleService>,
     activity_taxonomy_assignment_service: Arc<ActivityTaxonomyAssignmentService>,
     categorization_rules_service: Arc<CategorizationRulesService>,
 }
@@ -55,6 +60,7 @@ impl TauriAiEnvironment {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         base_currency: Arc<RwLock<String>>,
+        timezone: Arc<RwLock<String>>,
         account_service: Arc<dyn AccountServiceTrait + Send + Sync>,
         activity_service: Arc<dyn ActivityServiceTrait + Send + Sync>,
         holdings_service: Arc<dyn HoldingsServiceTrait + Send + Sync>,
@@ -74,11 +80,14 @@ impl TauriAiEnvironment {
         net_worth_service: Arc<dyn NetWorthServiceTrait + Send + Sync>,
         contribution_limit_service: Arc<dyn ContributionLimitServiceTrait + Send + Sync>,
         cash_activity_service: Arc<CashActivityService>,
+        semantic_spending_service: Arc<SemanticSpendingService>,
+        spending_schedule_service: Arc<SpendingScheduleService>,
         activity_taxonomy_assignment_service: Arc<ActivityTaxonomyAssignmentService>,
         categorization_rules_service: Arc<CategorizationRulesService>,
     ) -> Self {
         Self {
             base_currency,
+            timezone,
             account_service,
             activity_service,
             holdings_service,
@@ -98,6 +107,8 @@ impl TauriAiEnvironment {
             net_worth_service,
             contribution_limit_service,
             cash_activity_service,
+            semantic_spending_service,
+            spending_schedule_service,
             activity_taxonomy_assignment_service,
             categorization_rules_service,
         }
@@ -107,6 +118,10 @@ impl TauriAiEnvironment {
 impl AgentEnvironment for TauriAiEnvironment {
     fn base_currency(&self) -> String {
         self.base_currency.read().unwrap().clone()
+    }
+
+    fn timezone(&self) -> String {
+        self.timezone.read().unwrap().clone()
     }
 
     fn account_service(&self) -> Arc<dyn AccountServiceTrait> {
@@ -175,6 +190,14 @@ impl AgentEnvironment for TauriAiEnvironment {
 
     fn cash_activity_service(&self) -> Arc<dyn CashActivityServiceTrait> {
         self.cash_activity_service.clone()
+    }
+
+    fn semantic_spending_service(&self) -> Arc<dyn SemanticSpendingServiceTrait> {
+        self.semantic_spending_service.clone()
+    }
+
+    fn spending_schedule_service(&self) -> Arc<dyn SpendingScheduleServiceTrait> {
+        self.spending_schedule_service.clone()
     }
 
     fn categorization_rules_service(&self) -> Arc<dyn CategorizationRulesServiceTrait> {

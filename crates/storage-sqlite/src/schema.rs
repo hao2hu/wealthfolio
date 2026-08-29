@@ -593,6 +593,101 @@ diesel::table! {
 }
 
 diesel::table! {
+    spending_labels (id) {
+        id -> Text,
+        name -> Text,
+        description -> Nullable<Text>,
+        color -> Nullable<Text>,
+        starts_on -> Nullable<Text>,
+        ends_on -> Nullable<Text>,
+        archived_at -> Nullable<Text>,
+        source_system -> Nullable<Text>,
+        source_record_id -> Nullable<Text>,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_activity_labels (id) {
+        id -> Text,
+        activity_id -> Text,
+        label_id -> Text,
+        source -> Text,
+        confidence -> Nullable<Double>,
+        review_state -> Text,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    units (code) {
+        code -> Text,
+        name -> Text,
+        symbol -> Nullable<Text>,
+        kind -> Text,
+        decimal_places -> Integer,
+        valuation_unit_code -> Nullable<Text>,
+        include_in_net_worth -> Bool,
+        needs_review -> Bool,
+        archived_at -> Nullable<Text>,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    unit_valuations (id) {
+        id -> Text,
+        from_unit_code -> Text,
+        to_unit_code -> Text,
+        rate -> Text,
+        effective_at -> Text,
+        source -> Text,
+        source_record_id -> Nullable<Text>,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_schedules (id) {
+        id -> Text,
+        name -> Text,
+        timezone -> Text,
+        frequency -> Text,
+        interval_count -> Integer,
+        start_date -> Text,
+        end_date -> Nullable<Text>,
+        next_occurrence -> Text,
+        status -> Text,
+        template_version -> Integer,
+        template_payload -> Text,
+        predecessor_id -> Nullable<Text>,
+        source_system -> Nullable<Text>,
+        source_record_id -> Nullable<Text>,
+        needs_review -> Bool,
+        review_reason -> Nullable<Text>,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_schedule_occurrences (id) {
+        id -> Text,
+        schedule_id -> Text,
+        scheduled_for -> Text,
+        spending_record_id -> Nullable<Text>,
+        status -> Text,
+        template_version -> Integer,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
     spending_activity_splits (id) {
         id -> Text,
         activity_id -> Text,
@@ -600,6 +695,68 @@ diesel::table! {
         category_id -> Text,
         amount -> Text,
         note -> Nullable<Text>,
+        sort_order -> Integer,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_records (id) {
+        id -> Text,
+        title -> Nullable<Text>,
+        original_description -> Nullable<Text>,
+        memo -> Nullable<Text>,
+        occurred_at -> Text,
+        source_system -> Nullable<Text>,
+        source_scope -> Nullable<Text>,
+        source_record_id -> Nullable<Text>,
+        import_run_id -> Nullable<Text>,
+        review_state -> Text,
+        created_at -> Text,
+        updated_at -> Text,
+        merchant_id -> Nullable<Text>,
+    }
+}
+
+diesel::table! {
+    spending_merchants (id) {
+        id -> Text,
+        canonical_name -> Text,
+        default_category_id -> Nullable<Text>,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_merchant_aliases (id) {
+        id -> Text,
+        normalized_alias -> Text,
+        source -> Text,
+        merchant_id -> Text,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_record_links (id) {
+        id -> Text,
+        from_record_id -> Text,
+        to_record_id -> Text,
+        relationship_type -> Text,
+        source -> Text,
+        created_at -> Text,
+        updated_at -> Text,
+    }
+}
+
+diesel::table! {
+    spending_record_activities (activity_id) {
+        activity_id -> Text,
+        record_id -> Text,
+        role -> Text,
         sort_order -> Integer,
         created_at -> Text,
         updated_at -> Text,
@@ -861,8 +1018,17 @@ diesel::joinable!(activity_taxonomy_assignments -> activities (activity_id));
 diesel::joinable!(activity_taxonomy_assignments -> taxonomies (taxonomy_id));
 diesel::joinable!(spending_activity_events -> activities (activity_id));
 diesel::joinable!(spending_activity_events -> spending_events (event_id));
+diesel::joinable!(spending_activity_labels -> activities (activity_id));
+diesel::joinable!(spending_activity_labels -> spending_labels (label_id));
 diesel::joinable!(spending_activity_splits -> activities (activity_id));
 diesel::joinable!(spending_activity_splits -> taxonomies (taxonomy_id));
+diesel::joinable!(spending_record_activities -> activities (activity_id));
+diesel::joinable!(spending_record_activities -> spending_records (record_id));
+diesel::joinable!(spending_schedule_occurrences -> spending_schedules (schedule_id));
+diesel::joinable!(spending_schedule_occurrences -> spending_records (spending_record_id));
+diesel::joinable!(spending_records -> import_runs (import_run_id));
+diesel::joinable!(spending_records -> spending_merchants (merchant_id));
+diesel::joinable!(spending_merchant_aliases -> spending_merchants (merchant_id));
 diesel::joinable!(spending_events -> spending_event_types (event_type_id));
 diesel::joinable!(spending_categorization_rules -> accounts (account_id));
 diesel::joinable!(spending_categorization_rules -> taxonomies (taxonomy_id));
@@ -916,7 +1082,18 @@ diesel::allow_tables_to_appear_in_same_query!(
     taxonomy_categories,
     activity_taxonomy_assignments,
     spending_activity_events,
+    spending_labels,
+    spending_activity_labels,
+    units,
+    unit_valuations,
+    spending_schedules,
+    spending_schedule_occurrences,
     spending_activity_splits,
+    spending_records,
+    spending_record_activities,
+    spending_merchants,
+    spending_merchant_aliases,
+    spending_record_links,
     spending_event_types,
     spending_events,
     spending_categorization_rules,

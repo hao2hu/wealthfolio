@@ -27,11 +27,18 @@ use wealthfolio_core::{
 };
 use wealthfolio_spending::cash_activities::CashActivityServiceTrait;
 use wealthfolio_spending::categorization_rules::CategorizationRulesServiceTrait;
+use wealthfolio_spending::schedules::SpendingScheduleServiceTrait;
+use wealthfolio_spending::semantic::SemanticSpendingServiceTrait;
 
 /// Data-service surface available to agent tools.
 pub trait AgentEnvironment: Send + Sync {
     /// Get the user's base currency (e.g., "USD", "EUR").
     fn base_currency(&self) -> String;
+
+    /// Get the user's IANA timezone for date-bounded semantic queries.
+    fn timezone(&self) -> String {
+        "UTC".to_string()
+    }
 
     /// Get the account service for fetching accounts.
     fn account_service(&self) -> Arc<dyn AccountServiceTrait>;
@@ -83,6 +90,16 @@ pub trait AgentEnvironment: Send + Sync {
 
     /// Get the cash-activity service for spending-tracker reads.
     fn cash_activity_service(&self) -> Arc<dyn CashActivityServiceTrait>;
+
+    /// Get the versioned semantic spending query service.
+    fn semantic_spending_service(&self) -> Arc<dyn SemanticSpendingServiceTrait> {
+        unimplemented!("semantic spending service is not configured")
+    }
+
+    /// Get recurring spending schedules and materialized occurrences.
+    fn spending_schedule_service(&self) -> Arc<dyn SpendingScheduleServiceTrait> {
+        unimplemented!("spending schedule service is not configured")
+    }
 
     /// Get the categorization-rules service for the rules-first pass in category proposals.
     fn categorization_rules_service(&self) -> Arc<dyn CategorizationRulesServiceTrait>;

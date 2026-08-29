@@ -49,7 +49,9 @@ use crate::activities::activities_constants::{
 use crate::activities::activities_errors::ActivityError;
 use crate::activities::activities_model::*;
 use crate::activities::csv_parser::{self, ParseConfig, ParsedCsvResult};
-use crate::activities::idempotency::compute_idempotency_key;
+use crate::activities::idempotency::{
+    compute_idempotency_key, compute_source_identity_idempotency_key,
+};
 use crate::activities::{
     ActivityRepositoryTrait, ActivityServiceTrait, TransferPair, TransferPairResolution,
 };
@@ -862,6 +864,7 @@ impl ActivityService {
         match activity_type {
             ACTIVITY_TYPE_WITHDRAWAL
             | ACTIVITY_TYPE_TRANSFER_IN
+            | ACTIVITY_TYPE_TRANSFER_OUT
             | ACTIVITY_TYPE_CREDIT
             | ACTIVITY_TYPE_FEE
             | ACTIVITY_TYPE_INTEREST => None,
@@ -1819,8 +1822,22 @@ impl ActivityService {
         activity: &ActivityImport,
         default_account_id: &str,
     ) -> Option<String> {
-        let date = Self::parse_import_date_for_idempotency(&activity.date)?;
         let account_id = activity.account_id.as_deref().unwrap_or(default_account_id);
+        if let Some(source_record_id) = activity
+            .source_record_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            let source_system = normalize_csv_source_system(activity.source_system.as_deref())
+                .unwrap_or_else(|| "CSV".to_string());
+            return Some(compute_source_identity_idempotency_key(
+                &source_system,
+                account_id,
+                source_record_id,
+            ));
+        }
+        let date = Self::parse_import_date_for_idempotency(&activity.date)?;
 
         // Use UUID when the asset already exists in the DB (set during validation).
         // Falls back to symbol@mic for new assets, matching the apply-step convention.
@@ -3632,11 +3649,7 @@ impl ActivityService {
         } else if activity.currency != account_currency {
             let from = account_currency;
             let to = &activity.currency;
-            if from.len() != 3
-                || !from.chars().all(|c| c.is_alphabetic())
-                || to.len() != 3
-                || !to.chars().all(|c| c.is_alphabetic())
-            {
+            if !crate::units::is_valid_unit_code(from) || !crate::units::is_valid_unit_code(to) {
                 activity.is_valid = false;
                 let mut errors = activity.errors.take().unwrap_or_default();
                 errors
@@ -4253,6 +4266,122 @@ impl ActivityService {
                 activity.currency = account_currency.to_string();
             }
         }
+
+        activity.source_system = normalize_csv_source_system(activity.source_system.as_deref());
+        activity.source_record_id =
+            normalize_optional_import_identity(activity.source_record_id.take());
+        activity.source_group_id =
+            normalize_optional_import_identity(activity.source_group_id.take());
+    }
+
+    fn validate_import_provenance(activity: &mut ActivityImport) -> bool {
+        let mut invalid = false;
+        for (field, value, maximum) in [
+            ("sourceSystem", activity.source_system.clone(), 64usize),
+            (
+                "sourceRecordId",
+                activity.source_record_id.clone(),
+                512usize,
+            ),
+            ("sourceGroupId", activity.source_group_id.clone(), 512usize),
+        ] {
+            let Some(value) = value
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            else {
+                continue;
+            };
+            if value.len() > maximum || value.chars().any(char::is_control) {
+                Self::add_activity_error(
+                    activity,
+                    field,
+                    &format!(
+                        "{field} must be at most {maximum} characters and contain no control characters."
+                    ),
+                );
+                invalid = true;
+            }
+        }
+        if activity.source_group_id.is_some()
+            && !matches!(
+                activity.activity_type.as_str(),
+                ACTIVITY_TYPE_TRANSFER_IN | ACTIVITY_TYPE_TRANSFER_OUT
+            )
+        {
+            Self::add_activity_error(
+                activity,
+                "sourceGroupId",
+                "TransferGroupId is reserved for TRANSFER_IN/TRANSFER_OUT pairs.",
+            );
+            invalid = true;
+        }
+        if invalid {
+            activity.is_valid = false;
+        }
+        invalid
+    }
+
+    fn validate_explicit_import_transfer_groups(activities: &mut [ActivityImport]) -> bool {
+        let mut groups: HashMap<(String, String), Vec<usize>> = HashMap::new();
+        let mut invalid = false;
+        for (index, activity) in activities.iter_mut().enumerate() {
+            invalid |= Self::validate_import_provenance(activity);
+            let Some(group_id) = activity
+                .source_group_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            else {
+                continue;
+            };
+            let source_system = normalize_csv_source_system(activity.source_system.as_deref())
+                .unwrap_or_else(|| "CSV".to_string());
+            groups
+                .entry((source_system, group_id.to_string()))
+                .or_default()
+                .push(index);
+        }
+
+        for (_, indexes) in groups {
+            // The existing CSV workflow is account-scoped, so cross-account
+            // transfer legs normally arrive in separate imports. A single leg
+            // is a valid pending group; storage canonicalizes it only after the
+            // opposite leg with the same namespaced group ID arrives.
+            if indexes.len() == 1 {
+                continue;
+            }
+            let valid_pair = indexes.len() == 2
+                && indexes
+                    .iter()
+                    .filter(|index| activities[**index].activity_type == ACTIVITY_TYPE_TRANSFER_IN)
+                    .count()
+                    == 1
+                && indexes
+                    .iter()
+                    .filter(|index| activities[**index].activity_type == ACTIVITY_TYPE_TRANSFER_OUT)
+                    .count()
+                    == 1
+                && {
+                    let left = &activities[indexes[0]];
+                    let right = &activities[indexes[1]];
+                    left.account_id != right.account_id
+                        || !left.currency.eq_ignore_ascii_case(&right.currency)
+                };
+            if valid_pair {
+                continue;
+            }
+            invalid = true;
+            for index in indexes {
+                Self::add_activity_error(
+                    &mut activities[index],
+                    "sourceGroupId",
+                    "TransferGroupId may identify one pending leg, or exactly one TRANSFER_IN and one TRANSFER_OUT across different accounts (or a same-account cross-currency pair).",
+                );
+                activities[index].is_valid = false;
+            }
+        }
+        invalid
     }
 }
 
@@ -5216,7 +5345,9 @@ impl ActivityServiceTrait for ActivityService {
             }
         }
 
-        Ok(ordered.into_iter().flatten().collect())
+        let mut validated: Vec<ActivityImport> = ordered.into_iter().flatten().collect();
+        Self::validate_explicit_import_transfer_groups(&mut validated);
+        Ok(validated)
     }
 
     async fn preview_import_assets(
@@ -5526,6 +5657,20 @@ impl ActivityServiceTrait for ActivityService {
                     has_validation_errors = true;
                 }
             }
+        }
+
+        let mut provenance_validated: Vec<ActivityImport> = import_activities_indexed
+            .iter()
+            .map(|(_, activity)| activity.clone())
+            .collect();
+        if Self::validate_explicit_import_transfer_groups(&mut provenance_validated) {
+            has_validation_errors = true;
+        }
+        for ((_, target), validated) in import_activities_indexed
+            .iter_mut()
+            .zip(provenance_validated)
+        {
+            *target = validated;
         }
 
         if has_validation_errors {
@@ -6979,6 +7124,20 @@ impl ActivityService {
             }
         }
 
+        fn apply_explicit_transfer_link(
+            new_activities: &mut [NewActivity],
+            in_idx: usize,
+            out_idx: usize,
+            fx_metadata: Option<&ImportedFxMetadata>,
+        ) {
+            for index in [in_idx, out_idx] {
+                if let Some(activity) = new_activities.get_mut(index) {
+                    activity.metadata =
+                        set_transfer_metadata(activity.metadata.take(), false, fx_metadata);
+                }
+            }
+        }
+
         let mut transfer_in: HashMap<TransferMatchKey, Vec<usize>> = HashMap::new();
         let mut transfer_out: HashMap<TransferMatchKey, Vec<usize>> = HashMap::new();
         let mut transfer_in_indices = Vec::new();
@@ -7004,12 +7163,64 @@ impl ActivityService {
         }
 
         let mut linked_indices = HashSet::new();
+        let mut explicit_groups: HashMap<String, Vec<usize>> = HashMap::new();
+        for (index, activity) in new_activities.iter().enumerate() {
+            if let Some(group_id) = activity.source_group_id.as_deref() {
+                explicit_groups
+                    .entry(group_id.to_string())
+                    .or_default()
+                    .push(index);
+            }
+        }
+        for (_, indices) in explicit_groups {
+            let in_idx = indices.iter().copied().find(|index| {
+                validated_activities[*index].activity_type == ACTIVITY_TYPE_TRANSFER_IN
+            });
+            let out_idx = indices.iter().copied().find(|index| {
+                validated_activities[*index].activity_type == ACTIVITY_TYPE_TRANSFER_OUT
+            });
+            if indices.len() == 2 {
+                if let (Some(in_idx), Some(out_idx)) = (in_idx, out_idx) {
+                    let fx_metadata = same_account_cash_fx_metadata(
+                        &validated_activities[in_idx],
+                        &validated_activities[out_idx],
+                    );
+                    apply_explicit_transfer_link(
+                        new_activities,
+                        in_idx,
+                        out_idx,
+                        fx_metadata.as_ref(),
+                    );
+                    linked_indices.insert(in_idx);
+                    linked_indices.insert(out_idx);
+                    continue;
+                }
+            }
+            if indices.len() == 1 {
+                // Preserve an account-scoped pending leg. When its counterpart
+                // is imported later, the storage layer sees both persisted legs
+                // and creates the canonical two-Activity SpendingRecord.
+                linked_indices.insert(indices[0]);
+                continue;
+            }
+            // More than one insertable row without a valid in/out pair should
+            // already have failed validation. Clear defensively rather than
+            // persisting an invalid multi-member group.
+            for index in indices {
+                new_activities[index].source_group_id = None;
+            }
+        }
+
         for (key, in_indices) in transfer_in {
             if let Some(out_indices) = transfer_out.get(&key) {
                 let mut used_out_indices = HashSet::new();
                 for in_idx in in_indices {
+                    if linked_indices.contains(&in_idx) {
+                        continue;
+                    }
                     let Some(out_idx) = out_indices.iter().copied().find(|out_idx| {
-                        !used_out_indices.contains(out_idx)
+                        !linked_indices.contains(out_idx)
+                            && !used_out_indices.contains(out_idx)
                             && !same_account(validated_activities, in_idx, *out_idx)
                     }) else {
                         continue;
@@ -7125,6 +7336,9 @@ mod reviewed_import_metadata_tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         }

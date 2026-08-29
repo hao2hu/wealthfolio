@@ -6,7 +6,7 @@ pub mod service;
 
 pub use model::{
     CategoryBreakdownRow, CategorySpending, DayBucket, DayCategoryBucket, EventCategorySpending,
-    EventSpendingSummary, EventSummariesRequest, MonthlyReport, PeriodSummary, ReportRequest,
-    SpendingSummary, SubcategorySpending,
+    EventSpendingSummary, EventSummariesRequest, LabelSpendingSummary, LabelSummariesRequest,
+    MonthlyReport, PeriodSummary, ReportRequest, SpendingSummary, SubcategorySpending,
 };
 pub use service::AnalyticsService;

@@ -1,6 +1,7 @@
 use std::sync::{atomic::AtomicBool, Arc, RwLock};
 use wealthfolio_ai::{AiProviderServiceTrait, ChatService};
 use wealthfolio_connect::BrokerSyncServiceTrait;
+use wealthfolio_core::units::UnitService;
 use wealthfolio_core::{
     self, accounts, activities,
     addons::AddonService,
@@ -17,6 +18,9 @@ use wealthfolio_spending::cash_activities::CashActivityService;
 use wealthfolio_spending::categorization_rules::CategorizationRulesService;
 use wealthfolio_spending::events::EventsService;
 use wealthfolio_spending::insight::InsightService;
+use wealthfolio_spending::labels::SpendingLabelService;
+use wealthfolio_spending::records::SpendingRecordService;
+use wealthfolio_spending::schedules::SpendingScheduleService;
 use wealthfolio_spending::settings::SpendingSettingsService;
 use wealthfolio_storage_sqlite::{
     agent::{McpAuditRepository, PatRepository},
@@ -81,10 +85,15 @@ pub struct ServiceContext {
     pub portfolio_service: Arc<dyn portfolios::PortfolioServiceTrait>,
     pub spending_settings_service: Arc<SpendingSettingsService>,
     pub cash_activity_service: Arc<CashActivityService>,
+    pub spending_record_service: Arc<SpendingRecordService>,
+    pub spending_label_service: Arc<SpendingLabelService>,
+    pub unit_service: Arc<UnitService>,
+    pub spending_schedule_service: Arc<SpendingScheduleService>,
     pub categorization_rules_service: Arc<CategorizationRulesService>,
     pub events_service: Arc<EventsService>,
     pub budget_service: Arc<BudgetService>,
     pub spending_analytics_service: Arc<AnalyticsService>,
+    pub semantic_spending_service: Arc<wealthfolio_spending::semantic::SemanticSpendingService>,
     pub spending_insight_service: Arc<InsightService>,
 }
 
@@ -117,6 +126,22 @@ impl ServiceContext {
         Arc::clone(&self.cash_activity_service)
     }
 
+    pub fn spending_record_service(&self) -> Arc<SpendingRecordService> {
+        Arc::clone(&self.spending_record_service)
+    }
+
+    pub fn spending_label_service(&self) -> Arc<SpendingLabelService> {
+        Arc::clone(&self.spending_label_service)
+    }
+
+    pub fn unit_service(&self) -> Arc<UnitService> {
+        Arc::clone(&self.unit_service)
+    }
+
+    pub fn spending_schedule_service(&self) -> Arc<SpendingScheduleService> {
+        Arc::clone(&self.spending_schedule_service)
+    }
+
     pub fn categorization_rules_service(&self) -> Arc<CategorizationRulesService> {
         Arc::clone(&self.categorization_rules_service)
     }
@@ -131,6 +156,12 @@ impl ServiceContext {
 
     pub fn spending_analytics_service(&self) -> Arc<AnalyticsService> {
         Arc::clone(&self.spending_analytics_service)
+    }
+
+    pub fn semantic_spending_service(
+        &self,
+    ) -> Arc<wealthfolio_spending::semantic::SemanticSpendingService> {
+        Arc::clone(&self.semantic_spending_service)
     }
 
     pub fn spending_insight_service(&self) -> Arc<InsightService> {

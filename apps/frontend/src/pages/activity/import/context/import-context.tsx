@@ -67,6 +67,10 @@ export interface DraftActivity {
   isExternal?: boolean;
   /** Draft-only provenance used to safely recompute an inferred credit boundary. */
   boundaryInference?: "expense-reversal";
+  sourceSystem?: string;
+  sourceRecordId?: string;
+  /** Explicit source transfer pair; never used for arbitrary composite records. */
+  sourceGroupId?: string;
 
   isin?: string;
 

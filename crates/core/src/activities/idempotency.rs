@@ -97,6 +97,24 @@ pub fn compute_idempotency_key(
     hex::encode(result)
 }
 
+/// Stable identity for imports whose source provides a durable record ID.
+/// The destination account is the import scope; mutable economics deliberately
+/// do not participate, so a corrected export cannot create a second record.
+pub fn compute_source_identity_idempotency_key(
+    source_system: &str,
+    source_scope: &str,
+    source_record_id: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"source-identity-v1\x1f");
+    hasher.update(source_system.trim().to_ascii_uppercase().as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(source_scope.trim().as_bytes());
+    hasher.update(b"\x1f");
+    hasher.update(source_record_id.trim().as_bytes());
+    hex::encode(hasher.finalize())
+}
+
 /// Normalize decimal to consistent string format
 fn normalize_decimal(d: Decimal) -> String {
     // Remove trailing zeros for consistent hashing
@@ -193,6 +211,16 @@ mod tests {
         );
 
         assert_eq!(key1, key2);
+    }
+
+    #[test]
+    fn source_identity_key_is_scoped_and_case_normalized() {
+        let first = compute_source_identity_idempotency_key("csv:moze", "account-a", "record-1");
+        let same = compute_source_identity_idempotency_key("CSV:MOZE", "account-a", "record-1");
+        let other_account =
+            compute_source_identity_idempotency_key("CSV:MOZE", "account-b", "record-1");
+        assert_eq!(first, same);
+        assert_ne!(first, other_account);
     }
 
     #[test]

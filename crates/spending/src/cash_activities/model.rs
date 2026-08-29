@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::activity_assignments::ActivityTaxonomyAssignment;
 use crate::activity_splits::ActivitySplit;
+use crate::records::SpendingRecordContext;
 use wealthfolio_core::activities::Activity;
 
 /// Filter for listing cash activities. All fields optional.
@@ -66,6 +67,8 @@ pub struct CashActivitySearchRequest {
     pub subcategory_ids: Option<Vec<String>>,
     /// Filter to activities tagged with these events (uses Activity.event_id).
     pub event_ids: Option<Vec<String>>,
+    /// Filter to activities explicitly assigned to any of these overlapping labels.
+    pub label_ids: Option<Vec<String>>,
     /// Status: All / NeedsReview / Uncategorized / Categorized.
     #[serde(default)]
     pub status: CashActivityStatusFilter,
@@ -100,6 +103,20 @@ pub enum CashFlowBucket {
     Neutral,
 }
 
+/// Explicit economic meaning used by reports and AI. Consumers must not infer
+/// refund or transfer behavior from provider-specific Activity type strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CashFlowKind {
+    Expense,
+    Fee,
+    Refund,
+    Income,
+    Saving,
+    InternalTransfer,
+    Ignored,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferLinkStatus {
@@ -127,6 +144,7 @@ pub struct CashActivity {
     /// Accounting bucket for this activity. Categories label the bucket; they do
     /// not move the activity between Spending, Income, Saving, and Neutral.
     pub cash_flow_bucket: CashFlowBucket,
+    pub cash_flow_kind: CashFlowKind,
     /// Activity-scope assignments for this row. Typically 0 or 1 (single-select).
     pub assignments: Vec<ActivityTaxonomyAssignment>,
     /// Exact category allocations. When present, these replace the single
@@ -142,6 +160,10 @@ pub struct CashActivity {
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transfer_link_status: Option<TransferLinkStatus>,
+    /// Human-facing parent transaction context. Activities remain the economic facts.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending_record: Option<SpendingRecordContext>,
 }
 
 /// Paginated response for cash-activity search.
@@ -151,4 +173,8 @@ pub struct CashActivitySearchResponse {
     pub items: Vec<CashActivity>,
     /// Total rows matching the filters (for pagination UI).
     pub total_count: usize,
+    /// Distinct human-facing transactions matching the filters.
+    pub transaction_count: usize,
+    /// Explicit alias for `total_count` while callers migrate terminology.
+    pub activity_count: usize,
 }

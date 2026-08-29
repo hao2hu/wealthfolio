@@ -43,8 +43,8 @@ interface TransactionsFilterBarProps {
   onCategoriesChange: (next: Set<string>) => void;
   selectedSubcategories: Set<string>;
   onSubcategoriesChange: (next: Set<string>) => void;
-  selectedEvents: Set<string>;
-  onEventsChange: (next: Set<string>) => void;
+  selectedLabels: Set<string>;
+  onLabelsChange: (next: Set<string>) => void;
   amountRange: AmountRange;
   onAmountRangeChange: (next: AmountRange) => void;
 
@@ -53,8 +53,8 @@ interface TransactionsFilterBarProps {
   typeOptions: FilterOption[];
   categoryOptions: FilterOption[];
   subcategoryOptions: FilterOption[];
-  eventOptions: FilterOption[];
-  hasEvents: boolean;
+  labelOptions: FilterOption[];
+  hasLabels: boolean;
 
   // Status
   filtersActive: boolean;
@@ -82,16 +82,16 @@ export function TransactionsFilterBar({
   onCategoriesChange,
   selectedSubcategories,
   onSubcategoriesChange,
-  selectedEvents,
-  onEventsChange,
+  selectedLabels,
+  onLabelsChange,
   amountRange,
   onAmountRangeChange,
   accountOptions,
   typeOptions,
   categoryOptions,
   subcategoryOptions,
-  eventOptions,
-  hasEvents,
+  labelOptions,
+  hasLabels,
   filtersActive,
   onClearAll,
   visibleCount,
@@ -112,7 +112,7 @@ export function TransactionsFilterBar({
     selectedTypes.size > 0 ||
     selectedCategories.size > 0 ||
     selectedSubcategories.size > 0 ||
-    selectedEvents.size > 0 ||
+    selectedLabels.size > 0 ||
     amountRange.min != null ||
     amountRange.max != null ||
     !!dateRange?.from ||
@@ -163,12 +163,12 @@ export function TransactionsFilterBar({
         selectedValues={selectedSubcategories}
         onFilterChange={onSubcategoriesChange}
       />
-      {hasEvents && (
+      {hasLabels && (
         <FacetedFilter
-          title={t("spending:filters.event")}
-          options={eventOptions}
-          selectedValues={selectedEvents}
-          onFilterChange={onEventsChange}
+          title="Labels"
+          options={labelOptions}
+          selectedValues={selectedLabels}
+          onFilterChange={onLabelsChange}
         />
       )}
     </>

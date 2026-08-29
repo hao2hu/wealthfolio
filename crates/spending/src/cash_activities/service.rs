@@ -15,8 +15,8 @@ use wealthfolio_core::activities::{
 use super::{
     model::{
         CashActivity, CashActivityFilter, CashActivitySearchRequest, CashActivitySearchResponse,
-        CashActivitySortField, CashActivityStatusFilter, CashFlowBucket, SortDirection,
-        TransferLinkStatus,
+        CashActivitySortField, CashActivityStatusFilter, CashFlowBucket, CashFlowKind,
+        SortDirection, TransferLinkStatus,
     },
     CASH_ACTIVITY_TYPES,
 };
@@ -33,6 +33,8 @@ use crate::activity_classification::{
 use crate::activity_splits::{ActivitySplit, ActivitySplitRepositoryTrait, NewActivitySplit};
 use crate::error::SpendingError;
 use crate::events::EventsService;
+use crate::labels::SpendingLabelRepositoryTrait;
+use crate::records::{SpendingRecordContext, SpendingRecordDetail, SpendingRecordRepositoryTrait};
 use crate::settings::SpendingSettingsService;
 
 const SPENDING_TAXONOMY: &str = "spending_categories";
@@ -51,9 +53,12 @@ pub struct CashActivityService {
     splits: Arc<dyn ActivitySplitRepositoryTrait>,
     activity_events: Arc<dyn crate::activity_events::ActivityEventsRepositoryTrait>,
     events: Arc<EventsService>,
+    records: Arc<dyn SpendingRecordRepositoryTrait>,
+    labels: Arc<dyn SpendingLabelRepositoryTrait>,
 }
 
 impl CashActivityService {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         activity_repo: Arc<dyn ActivityRepositoryTrait>,
         account_repo: Arc<dyn AccountRepositoryTrait>,
@@ -62,6 +67,8 @@ impl CashActivityService {
         splits: Arc<dyn ActivitySplitRepositoryTrait>,
         activity_events: Arc<dyn crate::activity_events::ActivityEventsRepositoryTrait>,
         events: Arc<EventsService>,
+        records: Arc<dyn SpendingRecordRepositoryTrait>,
+        labels: Arc<dyn SpendingLabelRepositoryTrait>,
     ) -> Self {
         Self {
             activity_repo,
@@ -71,7 +78,17 @@ impl CashActivityService {
             splits,
             activity_events,
             events,
+            records,
+            labels,
         }
+    }
+
+    async fn record_contexts(
+        &self,
+        activity_ids: &[String],
+    ) -> Result<HashMap<String, SpendingRecordContext>> {
+        let details = self.records.list_for_activity_ids(activity_ids).await?;
+        Ok(group_record_contexts(details))
     }
 
     /// List cash activities matching the (legacy) filter, scoped to opted-in
@@ -141,6 +158,7 @@ impl CashActivityService {
         let splits = self.splits.list_for_activities(&ids).await?;
         let mut splits_by_activity = group_splits_owned(splits);
         let mut tag_map = self.activity_events.list_for_activities(&ids).await?;
+        let mut record_contexts = self.record_contexts(&ids).await?;
         let items: Vec<CashActivity> = activities
             .into_iter()
             .map(|a| {
@@ -148,14 +166,18 @@ impl CashActivityService {
                 let splits = splits_by_activity.remove(&a.id).unwrap_or_default();
                 let event_id = tag_map.remove(&a.id);
                 let cash_flow_bucket = cash_flow_bucket_for(&a, &account_types, &transfer_groups);
+                let cash_flow_kind = cash_flow_kind_for(&a, &account_types, &transfer_groups);
                 let transfer_link_status = transfer_link_status_for(&a, &transfer_link_resolution);
+                let spending_record = record_contexts.remove(&a.id);
                 CashActivity {
                     activity: a,
                     cash_flow_bucket,
+                    cash_flow_kind,
                     assignments,
                     splits,
                     event_id,
                     transfer_link_status,
+                    spending_record,
                 }
             })
             .collect();
@@ -173,6 +195,8 @@ impl CashActivityService {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
                 total_count: 0,
+                transaction_count: 0,
+                activity_count: 0,
             });
         }
 
@@ -182,6 +206,8 @@ impl CashActivityService {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
                 total_count: 0,
+                transaction_count: 0,
+                activity_count: 0,
             });
         }
         let all_spending_account_ids: HashSet<&str> =
@@ -197,6 +223,8 @@ impl CashActivityService {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
                 total_count: 0,
+                transaction_count: 0,
+                activity_count: 0,
             });
         }
 
@@ -235,6 +263,20 @@ impl CashActivityService {
                         .get(&a.id)
                         .map(|tag| events.iter().any(|e| e == tag))
                         .unwrap_or(false)
+                });
+            }
+        }
+
+        if let Some(label_ids) = req.label_ids.as_deref() {
+            if !label_ids.is_empty() {
+                let activity_ids: Vec<String> = activities.iter().map(|a| a.id.clone()).collect();
+                let labels_by_activity = self.labels.list_for_activities(&activity_ids).await?;
+                activities.retain(|activity| {
+                    labels_by_activity.get(&activity.id).is_some_and(|labels| {
+                        labels
+                            .iter()
+                            .any(|label| label_ids.iter().any(|id| id == &label.id))
+                    })
                 });
             }
         }
@@ -389,6 +431,21 @@ impl CashActivityService {
         }
 
         let total_count = activities.len();
+        let matching_ids = activities
+            .iter()
+            .map(|activity| activity.id.clone())
+            .collect::<Vec<_>>();
+        let all_record_contexts = self.record_contexts(&matching_ids).await?;
+        let transaction_count = matching_ids
+            .iter()
+            .map(|activity_id| {
+                all_record_contexts
+                    .get(activity_id)
+                    .map(|record| record.id.as_str())
+                    .unwrap_or(activity_id.as_str())
+            })
+            .collect::<HashSet<_>>()
+            .len();
 
         // Paginate
         let offset = req.offset.min(total_count);
@@ -406,6 +463,7 @@ impl CashActivityService {
         let splits = self.splits.list_for_activities(&page_ids).await?;
         let mut splits_by_activity = group_splits_owned(splits);
         let mut tag_map = self.activity_events.list_for_activities(&page_ids).await?;
+        let mut record_contexts = all_record_contexts;
 
         let items: Vec<CashActivity> = page
             .into_iter()
@@ -414,19 +472,28 @@ impl CashActivityService {
                 let splits = splits_by_activity.remove(&a.id).unwrap_or_default();
                 let event_id = tag_map.remove(&a.id);
                 let cash_flow_bucket = cash_flow_bucket_for(&a, &account_types, &transfer_groups);
+                let cash_flow_kind = cash_flow_kind_for(&a, &account_types, &transfer_groups);
                 let transfer_link_status = transfer_link_status_for(&a, &transfer_link_resolution);
+                let spending_record = record_contexts.remove(&a.id);
                 CashActivity {
                     activity: a,
                     cash_flow_bucket,
+                    cash_flow_kind,
                     assignments,
                     splits,
                     event_id,
                     transfer_link_status,
+                    spending_record,
                 }
             })
             .collect();
 
-        Ok(CashActivitySearchResponse { items, total_count })
+        Ok(CashActivitySearchResponse {
+            items,
+            total_count,
+            transaction_count,
+            activity_count: total_count,
+        })
     }
 
     /// Fetch explicit activity ids without applying the normal status/date/limit
@@ -468,6 +535,7 @@ impl CashActivityService {
         let splits = self.splits.list_for_activities(&ids).await?;
         let mut splits_by_activity = group_splits_owned(splits);
         let mut tag_map = self.activity_events.list_for_activities(&ids).await?;
+        let mut record_contexts = self.record_contexts(&ids).await?;
         Ok(activities
             .into_iter()
             .map(|activity| {
@@ -476,15 +544,20 @@ impl CashActivityService {
                 let event_id = tag_map.remove(&activity.id);
                 let cash_flow_bucket =
                     cash_flow_bucket_for(&activity, &account_types, &transfer_groups);
+                let cash_flow_kind =
+                    cash_flow_kind_for(&activity, &account_types, &transfer_groups);
                 let transfer_link_status =
                     transfer_link_status_for(&activity, &transfer_link_resolution);
+                let spending_record = record_contexts.remove(&activity.id);
                 CashActivity {
                     activity,
                     cash_flow_bucket,
+                    cash_flow_kind,
                     assignments,
                     splits,
                     event_id,
                     transfer_link_status,
+                    spending_record,
                 }
             })
             .collect())
@@ -808,6 +881,35 @@ impl CashActivityService {
     }
 }
 
+fn group_record_contexts(
+    details: Vec<SpendingRecordDetail>,
+) -> HashMap<String, SpendingRecordContext> {
+    let mut contexts = HashMap::new();
+    for detail in details {
+        let activity_count = detail.activities.len();
+        for membership in detail.activities {
+            contexts.insert(
+                membership.activity_id,
+                SpendingRecordContext {
+                    id: detail.record.id.clone(),
+                    title: detail.record.title.clone(),
+                    original_description: detail.record.original_description.clone(),
+                    memo: detail.record.memo.clone(),
+                    occurred_at: detail.record.occurred_at,
+                    review_state: detail.record.review_state,
+                    activity_role: membership.role,
+                    activity_count,
+                    merchant_id: detail.record.merchant_id.clone(),
+                    source_system: detail.record.source_system.clone(),
+                    source_scope: detail.record.source_scope.clone(),
+                    source_record_id: detail.record.source_record_id.clone(),
+                },
+            );
+        }
+    }
+    contexts
+}
+
 fn retain_classified_cash_activities(
     activities: &mut Vec<Activity>,
     account_types: &HashMap<String, String>,
@@ -836,6 +938,26 @@ fn cash_flow_bucket_for(
         .unwrap_or(CashFlowBucket::Neutral)
 }
 
+fn cash_flow_kind_for(
+    activity: &Activity,
+    account_types: &HashMap<String, String>,
+    transfer_groups: &HashSet<String>,
+) -> CashFlowKind {
+    if activity.effective_type() == "FEE" {
+        return CashFlowKind::Fee;
+    }
+    account_types
+        .get(&activity.account_id)
+        .map(|account_type| {
+            cash_flow_kind_from_classification(classify_activity_for_aggregation(
+                activity,
+                account_type,
+                transfer_groups,
+            ))
+        })
+        .unwrap_or(CashFlowKind::Ignored)
+}
+
 fn cash_flow_bucket_from_classification(classification: SpendingClassification) -> CashFlowBucket {
     match classification {
         SpendingClassification::Income => CashFlowBucket::Income,
@@ -846,6 +968,17 @@ fn cash_flow_bucket_from_classification(classification: SpendingClassification) 
         SpendingClassification::InternalTransfer | SpendingClassification::Ignored => {
             CashFlowBucket::Neutral
         }
+    }
+}
+
+fn cash_flow_kind_from_classification(classification: SpendingClassification) -> CashFlowKind {
+    match classification {
+        SpendingClassification::Expense => CashFlowKind::Expense,
+        SpendingClassification::ExpenseRefund => CashFlowKind::Refund,
+        SpendingClassification::Income => CashFlowKind::Income,
+        SpendingClassification::Saving => CashFlowKind::Saving,
+        SpendingClassification::InternalTransfer => CashFlowKind::InternalTransfer,
+        SpendingClassification::Ignored => CashFlowKind::Ignored,
     }
 }
 
@@ -917,12 +1050,14 @@ fn is_neutral_visible_cash_activity(activity: &Activity, account_type: &str) -> 
     if account_type == account_types::CREDIT_CARD && activity_type == "TRANSFER_IN" {
         return true;
     }
-    // Linked transfers touching a cash account — savings moves to investing
-    // accounts and internal moves between cash accounts. Always shown in the
-    // ledger (we never hide an account's transactions); the totals layer
-    // decides saving vs neutral via classify_activity_for_aggregation.
-    account_type == account_types::CASH
-        && matches!(activity_type, "TRANSFER_IN" | "TRANSFER_OUT")
+    // Linked transfers touching a spending account — savings moves to investing
+    // accounts and internal moves between cash or credit-card accounts. Always
+    // show every leg in the ledger; the totals layer decides saving vs neutral
+    // via classify_activity_for_aggregation.
+    matches!(
+        account_type,
+        account_types::CASH | account_types::CREDIT_CARD
+    ) && matches!(activity_type, "TRANSFER_IN" | "TRANSFER_OUT")
         && activity.source_group_id.is_some()
 }
 
@@ -1588,6 +1723,108 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct MockSpendingRecordRepo;
+
+    #[async_trait]
+    impl SpendingRecordRepositoryTrait for MockSpendingRecordRepo {
+        async fn get(&self, _: &str) -> Result<Option<SpendingRecordDetail>> {
+            Ok(None)
+        }
+
+        async fn list_for_activity_ids(&self, _: &[String]) -> Result<Vec<SpendingRecordDetail>> {
+            Ok(Vec::new())
+        }
+
+        async fn create(
+            &self,
+            _: crate::records::NewSpendingRecord,
+        ) -> Result<SpendingRecordDetail> {
+            unimplemented!()
+        }
+
+        async fn backfill_unassigned(&self) -> Result<usize> {
+            Ok(0)
+        }
+
+        async fn create_merchant(
+            &self,
+            _: String,
+            _: Option<String>,
+        ) -> Result<crate::records::SpendingMerchant> {
+            unimplemented!()
+        }
+
+        async fn add_merchant_alias(
+            &self,
+            _: String,
+            _: String,
+            _: crate::records::SpendingRecordMetadataSource,
+        ) -> Result<crate::records::SpendingMerchantAlias> {
+            unimplemented!()
+        }
+
+        async fn set_merchant(&self, _: String, _: Option<String>) -> Result<SpendingRecordDetail> {
+            unimplemented!()
+        }
+
+        async fn create_link(
+            &self,
+            _: String,
+            _: String,
+            _: crate::records::SpendingRecordLinkType,
+            _: crate::records::SpendingRecordMetadataSource,
+        ) -> Result<crate::records::SpendingRecordLink> {
+            unimplemented!()
+        }
+
+        async fn delete_link(&self, _: &str) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn list_links(&self, _: &str) -> Result<Vec<crate::records::SpendingRecordLink>> {
+            Ok(Vec::new())
+        }
+    }
+
+    struct MockSpendingLabelRepo;
+
+    #[async_trait]
+    impl SpendingLabelRepositoryTrait for MockSpendingLabelRepo {
+        async fn list(&self, _: bool) -> Result<Vec<crate::labels::SpendingLabel>> {
+            Ok(Vec::new())
+        }
+
+        async fn create(
+            &self,
+            _: crate::labels::NewSpendingLabel,
+        ) -> Result<crate::labels::SpendingLabel> {
+            unimplemented!()
+        }
+
+        async fn list_for_activities(
+            &self,
+            _: &[String],
+        ) -> Result<HashMap<String, Vec<crate::labels::SpendingLabel>>> {
+            Ok(HashMap::new())
+        }
+
+        async fn assign(
+            &self,
+            _: String,
+            _: String,
+            _: crate::labels::SpendingLabelAssignmentSource,
+            _: Option<f64>,
+            _: crate::labels::SpendingLabelReviewState,
+        ) -> Result<crate::labels::SpendingActivityLabel> {
+            unimplemented!()
+        }
+
+        async fn unassign(&self, _: &str, _: &str) -> Result<()> {
+            Ok(())
+        }
+    }
+
     fn account(account_type: &str) -> Account {
         Account {
             id: "account-1".to_string(),
@@ -1655,6 +1892,8 @@ mod tests {
             split_repo.clone(),
             activity_events,
             events,
+            Arc::new(MockSpendingRecordRepo),
+            Arc::new(MockSpendingLabelRepo),
         );
         (service, assignment_repo, split_repo)
     }
@@ -1683,12 +1922,68 @@ mod tests {
     }
 
     #[test]
+    fn record_contexts_distinguish_transaction_and_activity_identity() {
+        let occurred_at = Utc::now();
+        let details = vec![SpendingRecordDetail {
+            record: crate::records::SpendingRecord {
+                id: "record-transfer".to_string(),
+                title: Some("Account transfer".to_string()),
+                original_description: Some("Representative transfer".to_string()),
+                memo: None,
+                occurred_at,
+                source_system: None,
+                source_scope: None,
+                source_record_id: None,
+                import_run_id: None,
+                review_state: crate::records::SpendingRecordReviewState::Confirmed,
+                created_at: occurred_at,
+                updated_at: occurred_at,
+                merchant_id: None,
+            },
+            activities: vec![
+                crate::records::SpendingRecordActivity {
+                    activity_id: "transfer-out".to_string(),
+                    record_id: "record-transfer".to_string(),
+                    role: crate::records::SpendingRecordActivityRole::TransferOut,
+                    sort_order: 0,
+                    created_at: occurred_at,
+                    updated_at: occurred_at,
+                },
+                crate::records::SpendingRecordActivity {
+                    activity_id: "transfer-in".to_string(),
+                    record_id: "record-transfer".to_string(),
+                    role: crate::records::SpendingRecordActivityRole::TransferIn,
+                    sort_order: 1,
+                    created_at: occurred_at,
+                    updated_at: occurred_at,
+                },
+            ],
+        }];
+
+        let contexts = group_record_contexts(details);
+        assert_eq!(contexts.len(), 2);
+        assert_eq!(contexts["transfer-out"].id, "record-transfer");
+        assert_eq!(contexts["transfer-out"].activity_count, 2);
+        assert_eq!(
+            contexts["transfer-in"].activity_role,
+            crate::records::SpendingRecordActivityRole::TransferIn
+        );
+    }
+
+    #[test]
     fn credit_card_payment_is_visible_as_neutral_cash_activity() {
         let mut linked_payment = activity("TRANSFER_IN");
         linked_payment.source_group_id = Some("payment-group".to_string());
 
+        let mut linked_transfer_out = activity("TRANSFER_OUT");
+        linked_transfer_out.source_group_id = Some("transfer-group".to_string());
+
         assert!(is_visible_cash_activity(
             &linked_payment,
+            account_types::CREDIT_CARD
+        ));
+        assert!(is_visible_cash_activity(
+            &linked_transfer_out,
             account_types::CREDIT_CARD
         ));
         assert!(is_visible_cash_activity(

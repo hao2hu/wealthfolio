@@ -16,6 +16,7 @@ pub mod commit_activity;
 pub mod commit_asset_classification;
 pub mod contribution_limits;
 pub mod create_categorization_rule;
+pub mod draft_spending_schedule;
 pub mod goals;
 pub mod health;
 pub mod holdings;
@@ -24,8 +25,10 @@ pub mod net_worth;
 pub mod performance;
 pub mod portfolios;
 pub mod propose_categories;
+pub mod query_spending;
 pub mod record_activities;
 pub mod record_activity;
+pub mod upcoming_spending_schedules;
 pub mod valuation;
 
 pub use accounts::{AccountDto, GetAccounts, GetAccountsArgs, GetAccountsOutput};
@@ -66,6 +69,10 @@ pub use performance::{
     PerformanceDataQualityOutput, PerformanceReturnsOutput, PerformanceRiskOutput,
 };
 pub use portfolios::{GetPortfolios, GetPortfoliosArgs, GetPortfoliosOutput, PortfolioDto};
+pub use query_spending::{QuerySpending, QuerySpendingArgs};
+pub use upcoming_spending_schedules::{
+    ListUpcomingSpendingSchedules, ListUpcomingSpendingSchedulesArgs,
+};
 pub use valuation::{
     GetValuationHistory, GetValuationHistoryArgs, GetValuationHistoryOutput, ValuationPointDto,
 };
@@ -78,6 +85,12 @@ pub use asset_classification::{
 };
 pub use create_categorization_rule::{
     CreateCategorizationRule, CreateCategorizationRuleArgs, CreateCategorizationRuleOutput,
+};
+pub use draft_spending_schedule::{
+    DraftScheduleAccountOption, DraftScheduleActivity, DraftScheduleActivityArgs,
+    DraftScheduleValidation, DraftScheduleValidationError, DraftSpendingSchedule,
+    DraftSpendingScheduleArgs, DraftSpendingScheduleOutput, SpendingScheduleDraft,
+    SpendingScheduleDraftTemplate,
 };
 pub use propose_categories::{
     AiProposal, ProposalSummary, ProposeCategories, ProposeCategoriesArgs, ProposeCategoriesOutput,
@@ -135,6 +148,8 @@ pub fn v1_read_tools() -> Vec<Arc<dyn AgentTool>> {
         Arc::new(GetPortfolios),
         Arc::new(GetNetWorth),
         Arc::new(GetContributionLimits),
+        Arc::new(QuerySpending),
+        Arc::new(ListUpcomingSpendingSchedules),
     ]
 }
 
@@ -144,6 +159,7 @@ pub fn draft_suggest_tools() -> Vec<Arc<dyn AgentTool>> {
     vec![
         Arc::new(RecordActivity),
         Arc::new(RecordActivities),
+        Arc::new(DraftSpendingSchedule),
         Arc::new(ProposeCategories),
         Arc::new(CreateCategorizationRule),
         Arc::new(PrepareAssetClassification),
@@ -199,6 +215,8 @@ mod tests {
                 "get_portfolios",
                 "get_net_worth",
                 "get_contribution_limits",
+                "query_spending",
+                "list_upcoming_spending_schedules",
             ]
         );
     }

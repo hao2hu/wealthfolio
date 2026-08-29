@@ -313,6 +313,7 @@ export async function createAccount(
   name: string,
   currency: string,
   trackingMode: "Transactions" | "Holdings" = "Transactions",
+  accountType: "Securities" | "Cash" | "Credit Card" = "Securities",
 ) {
   await gotoAppPath(page, "/settings/accounts");
   const accountsPage = settingsAccountsPage(page);
@@ -331,6 +332,12 @@ export async function createAccount(
   await expect(accountModal).toBeVisible();
 
   await accountModal.getByTestId("account-name-input").fill(name);
+
+  if (accountType !== "Securities") {
+    const accountTypeTrigger = accountModal.getByRole("combobox").first();
+    await accountTypeTrigger.click();
+    await page.getByRole("option", { name: accountType, exact: true }).click();
+  }
 
   const currencyTrigger = accountModal.getByTestId("account-currency-select");
   const currentCurrencyText = await currencyTrigger.textContent();

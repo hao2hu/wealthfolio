@@ -1,0 +1,13 @@
+Account,Currency,Type,Main Category,Subcategory,Price,Fee,Discount,Name,Store,Date,Time,Project,Note,Tags,Target
+Sample Chequing,CAD,Expense,Living,Groceries,-120.00,0,,Groceries,Sample Market,01/15/2026,18:30,Daily,Weekly shop,household,
+Sample Chequing,CAD,Income,Income,Salary,2400.00,0,,Salary,Sample Employer,01/16/2026,09:00,,,work,
+Sample Chequing,CAD,Transfer Out,Transfer,,200.00,0,,Transfer,,01/17/2026,12:00,,,,Sample Savings
+Sample Savings,CAD,Transfer In,Transfer,,200.00,0,,Transfer,,01/17/2026,12:00,,,,Sample Chequing
+Sample Card,CAD,Expense,Travel,Flight,450.00,3.00,5.00,Flight,Sample Airline,02/01/2026,10:00,Sample Trip,,travel,
+Sample Card,CAD,Refund,Travel,Flight,30.00,0,,Refund,Sample Airline,02/10/2026,10:00,Sample Trip,,travel,
+Sample Rewards,POINT,Reward,Rewards,,500,0,,Points,Sample Rewards,02/11/2026,12:00,,,reward,
+Sample Chequing,USD,Receivable,Shared,Friend,60.00,0,,Shared meal,,02/12/2026,20:00,Sample Trip,,,Friend
+Sample Chequing,USD,Payable,Shared,Friend,60.00,0,,Repayment,,02/13/2026,10:00,Sample Trip,,,Friend
+Sample Card,CAD,Fee,Fees,,3.00,0,,Card fee,,02/14/2026,12:00,,,,
+Sample Card,CAD,Discount,Shopping,,5.00,0,,Discount,,02/15/2026,12:00,,,,
+Sample Chequing,CAD,Original Balance,Opening,,1000.00,0,,Opening balance,,,,,,,

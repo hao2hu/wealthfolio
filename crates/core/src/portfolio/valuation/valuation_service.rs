@@ -1349,7 +1349,9 @@ impl ValuationService {
         {
             None => 3,
             Some(source)
-                if source.eq_ignore_ascii_case("MANUAL") || source.eq_ignore_ascii_case("CSV") =>
+                if source.eq_ignore_ascii_case("MANUAL")
+                    || source.eq_ignore_ascii_case("CSV")
+                    || source.to_ascii_uppercase().starts_with("CSV:") =>
             {
                 3
             }

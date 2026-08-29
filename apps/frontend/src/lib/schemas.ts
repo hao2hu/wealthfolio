@@ -219,6 +219,11 @@ export const importActivitySchema = z
     /** Whether a transfer or credit crosses the tracked-account boundary.
      * Persisted as `metadata.flow.is_external` on the activity. */
     isExternal: z.boolean().optional(),
+    /** Optional CSV source namespace and stable identities. */
+    sourceSystem: z.string().optional(),
+    sourceRecordId: z.string().optional(),
+    /** Reserved for an explicit TRANSFER_IN/TRANSFER_OUT pair. */
+    sourceGroupId: z.string().optional(),
   })
   .refine(
     (data) => {

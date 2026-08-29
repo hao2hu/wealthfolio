@@ -18,12 +18,31 @@ pub const APP_SYNC_TABLES: &[&str] = &[
     "goal_plans",
     "ai_threads",
     "contribution_limits",
+    "units",
+    // Depends on: units.
+    "unit_valuations",
     // Depends on: platforms
     "accounts",
     // Depends on: accounts
     "import_runs",
     // Depends on: accounts, assets, import_runs
     "activities",
+    "spending_labels",
+    // Depends on: activities and spending_labels.
+    "spending_activity_labels",
+    // Canonical spending parent context with no required merchant.
+    "spending_merchants",
+    // Depends on: activities/import_runs and optionally spending_merchants.
+    "spending_records",
+    // Depends on: spending_merchants.
+    "spending_merchant_aliases",
+    // Depends on: spending_records and activities.
+    "spending_record_activities",
+    // Depends on: spending_records.
+    "spending_record_links",
+    // Depends on spending_records only through optional occurrence links.
+    "spending_schedules",
+    "spending_schedule_occurrences",
     // No FK deps
     "import_templates",
     // Spending settings only; storage filters to spending.* keys.
@@ -119,6 +138,17 @@ pub enum SyncEntity {
     SpendingPresetRuleDeletion,
     SpendingEvent,
     SpendingEventType,
+    SpendingRecord,
+    SpendingRecordActivity,
+    SpendingMerchant,
+    SpendingMerchantAlias,
+    SpendingRecordLink,
+    SpendingLabel,
+    SpendingActivityLabel,
+    Unit,
+    UnitValuation,
+    SpendingSchedule,
+    SpendingScheduleOccurrence,
     BudgetGroup,
     BudgetGroupAssignment,
     BudgetTarget,
@@ -361,6 +391,17 @@ mod tests {
             SyncEntity::SpendingPresetRuleDeletion,
             SyncEntity::SpendingEvent,
             SyncEntity::SpendingEventType,
+            SyncEntity::SpendingRecord,
+            SyncEntity::SpendingRecordActivity,
+            SyncEntity::SpendingMerchant,
+            SyncEntity::SpendingMerchantAlias,
+            SyncEntity::SpendingRecordLink,
+            SyncEntity::SpendingLabel,
+            SyncEntity::SpendingActivityLabel,
+            SyncEntity::Unit,
+            SyncEntity::UnitValuation,
+            SyncEntity::SpendingSchedule,
+            SyncEntity::SpendingScheduleOccurrence,
             SyncEntity::BudgetGroup,
             SyncEntity::BudgetGroupAssignment,
             SyncEntity::BudgetTarget,
@@ -404,6 +445,17 @@ mod tests {
             "\"spending_preset_rule_deletion\"",
             "\"spending_event\"",
             "\"spending_event_type\"",
+            "\"spending_record\"",
+            "\"spending_record_activity\"",
+            "\"spending_merchant\"",
+            "\"spending_merchant_alias\"",
+            "\"spending_record_link\"",
+            "\"spending_label\"",
+            "\"spending_activity_label\"",
+            "\"unit\"",
+            "\"unit_valuation\"",
+            "\"spending_schedule\"",
+            "\"spending_schedule_occurrence\"",
             "\"budget_group\"",
             "\"budget_group_assignment\"",
             "\"budget_target\"",

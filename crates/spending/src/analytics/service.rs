@@ -11,9 +11,10 @@ use wealthfolio_core::activities::{Activity, ActivityRepositoryTrait};
 use wealthfolio_core::taxonomies::TaxonomyServiceTrait;
 
 use super::model::{
-    CategoryBreakdownRow, CategorySpending, DayBucket, DayCategoryBucket, EventCategorySpending,
-    EventSpendingSummary, EventSummariesRequest, MonthlyReport, PeriodSummary, ReportRequest,
-    SpendingSummary, SubcategorySpending,
+    CategoryBreakdownRow, CategorySpending, ConversionCoverage, DayBucket, DayCategoryBucket,
+    EventCategorySpending, EventSpendingSummary, EventSummariesRequest, LabelSpendingSummary,
+    LabelSummariesRequest, MonthlyReport, PeriodSummary, ReportRequest, SpendingSummary,
+    SubcategorySpending,
 };
 use crate::activity_allocations::{
     allocations_for_taxonomy, group_assignments, group_splits, AssignmentsByActivity,
@@ -26,6 +27,8 @@ use crate::activity_classification::{
 };
 use crate::activity_splits::ActivitySplitRepositoryTrait;
 use crate::events::EventsService;
+use crate::labels::SpendingLabelRepositoryTrait;
+use crate::records::SpendingRecordRepositoryTrait;
 use crate::settings::SpendingSettingsService;
 
 const SPENDING_TAXONOMY: &str = "spending_categories";
@@ -58,6 +61,8 @@ pub struct AnalyticsService {
     events_service: Arc<EventsService>,
     fx_service: Arc<dyn wealthfolio_core::fx::FxServiceTrait>,
     activity_events: Arc<dyn crate::activity_events::ActivityEventsRepositoryTrait>,
+    label_repo: Arc<dyn SpendingLabelRepositoryTrait>,
+    record_repo: Arc<dyn SpendingRecordRepositoryTrait>,
 }
 
 impl AnalyticsService {
@@ -72,6 +77,8 @@ impl AnalyticsService {
         events_service: Arc<EventsService>,
         fx_service: Arc<dyn wealthfolio_core::fx::FxServiceTrait>,
         activity_events: Arc<dyn crate::activity_events::ActivityEventsRepositoryTrait>,
+        label_repo: Arc<dyn SpendingLabelRepositoryTrait>,
+        record_repo: Arc<dyn SpendingRecordRepositoryTrait>,
     ) -> Self {
         Self {
             activity_repo,
@@ -83,6 +90,8 @@ impl AnalyticsService {
             events_service,
             fx_service,
             activity_events,
+            label_repo,
+            record_repo,
         }
     }
 
@@ -470,6 +479,9 @@ fn summarize(
     let mut outflow = Decimal::ZERO;
     let mut saved = Decimal::ZERO;
     let mut count = 0;
+    let mut excluded_count = 0;
+    let mut excluded_native_totals = HashMap::<String, Decimal>::new();
+    let mut missing_conversions = HashSet::<String>::new();
     for a in acts {
         let Some(account_type) = account_types.get(&a.account_id) else {
             continue;
@@ -489,12 +501,25 @@ fn summarize(
         }
         // FX-convert each activity to the report currency at `fx_as_of`,
         // matching insight::aggregate_spend so the two services agree.
-        income += fx_to_target(fx, income_native, &a.currency, target_currency, fx_as_of)
-            .unwrap_or(Decimal::ZERO);
-        outflow += fx_to_target(fx, spending_native, &a.currency, target_currency, fx_as_of)
-            .unwrap_or(Decimal::ZERO);
-        saved += fx_to_target(fx, saving_native, &a.currency, target_currency, fx_as_of)
-            .unwrap_or(Decimal::ZERO);
+        let converted_income =
+            fx_to_target(fx, income_native, &a.currency, target_currency, fx_as_of);
+        let converted_outflow =
+            fx_to_target(fx, spending_native, &a.currency, target_currency, fx_as_of);
+        let converted_saved =
+            fx_to_target(fx, saving_native, &a.currency, target_currency, fx_as_of);
+        let (Some(converted_income), Some(converted_outflow), Some(converted_saved)) =
+            (converted_income, converted_outflow, converted_saved)
+        else {
+            excluded_count += 1;
+            missing_conversions.insert(a.currency.clone());
+            *excluded_native_totals
+                .entry(a.currency.clone())
+                .or_default() += income_native + spending_native + saving_native;
+            continue;
+        };
+        income += converted_income;
+        outflow += converted_outflow;
+        saved += converted_saved;
         // `count` is "activities that contributed income OR outflow" — it
         // counts each activity once, regardless of how many spending/income
         // category assignments it carries. Consumers that need spending-only
@@ -513,6 +538,26 @@ fn summarize(
         saved: decimal_to_f64(saved),
         net: decimal_to_f64(income - outflow - saved),
         count,
+        conversion_coverage: {
+            let considered = count + excluded_count;
+            let mut missing_conversions = missing_conversions.into_iter().collect::<Vec<_>>();
+            missing_conversions.sort();
+            ConversionCoverage {
+                reporting_unit: target_currency.to_string(),
+                included_activity_count: count,
+                excluded_activity_count: excluded_count,
+                missing_conversions,
+                excluded_native_totals: excluded_native_totals
+                    .into_iter()
+                    .map(|(unit, amount)| (unit, decimal_to_f64(amount)))
+                    .collect(),
+                coverage_ratio: if considered == 0 {
+                    1.0
+                } else {
+                    count as f64 / considered as f64
+                },
+            }
+        },
     }
 }
 
@@ -851,6 +896,18 @@ fn event_overlaps_window(
         }
     }
     true
+}
+
+fn label_overlaps_window(
+    starts_on: Option<&str>,
+    ends_on: Option<&str>,
+    window_start: Option<&DateTime<Utc>>,
+    window_end: Option<&DateTime<Utc>>,
+) -> bool {
+    match (starts_on, ends_on) {
+        (Some(start), Some(end)) => event_overlaps_window(start, end, window_start, window_end),
+        _ => true,
+    }
 }
 
 fn group_activities_by_visible_event(
@@ -1241,6 +1298,288 @@ fn add_summary_category_allocation(
 #[allow(dead_code)]
 fn _silence_duration() {
     let _ = Duration::seconds(0);
+}
+
+// ====================== LabelSpendingSummary (overlapping label rollups) ======================
+
+impl AnalyticsService {
+    /// Computes independent totals for overlapping labels. Label bounds select
+    /// which labels are visible; explicit assignments remain valid even when an
+    /// Activity occurred outside those bounds.
+    pub async fn label_spending_summaries(
+        &self,
+        req: LabelSummariesRequest,
+        timezone: &str,
+    ) -> Result<Vec<LabelSpendingSummary>> {
+        let settings = self.settings.get().await?;
+        if !settings.enabled || settings.account_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (target_accounts, account_types) =
+            self.resolve_spending_account_types(&settings.account_ids)?;
+        if target_accounts.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let window_start = req
+            .start_date
+            .as_deref()
+            .map(|value| DateTime::parse_from_rfc3339(value).map(|date| date.with_timezone(&Utc)))
+            .transpose()?;
+        let window_end = req
+            .end_date
+            .as_deref()
+            .map(|value| DateTime::parse_from_rfc3339(value).map(|date| date.with_timezone(&Utc)))
+            .transpose()?;
+        let selected_ids = req
+            .label_ids
+            .filter(|ids| !ids.is_empty())
+            .map(|ids| ids.into_iter().collect::<HashSet<_>>());
+        let labels = self
+            .label_repo
+            .list(false)
+            .await?
+            .into_iter()
+            .filter(|label| {
+                selected_ids
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&label.id))
+                    && (!req.dated_only || (label.starts_on.is_some() && label.ends_on.is_some()))
+                    && label_overlaps_window(
+                        label.starts_on.as_deref(),
+                        label.ends_on.as_deref(),
+                        window_start.as_ref(),
+                        window_end.as_ref(),
+                    )
+            })
+            .collect::<Vec<_>>();
+        if labels.is_empty() {
+            return Ok(Vec::new());
+        }
+        let visible_ids = labels
+            .iter()
+            .map(|label| label.id.as_str())
+            .collect::<HashSet<_>>();
+
+        let activities = self
+            .activity_repo
+            .get_activities_by_account_ids(&target_accounts)
+            .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+        let activity_ids = activities
+            .iter()
+            .map(|activity| activity.id.clone())
+            .collect::<Vec<_>>();
+        let labels_by_activity = self.label_repo.list_for_activities(&activity_ids).await?;
+        let mut by_label = HashMap::<String, Vec<Activity>>::new();
+        for activity in activities {
+            let Some(activity_labels) = labels_by_activity.get(&activity.id) else {
+                continue;
+            };
+            for label in activity_labels {
+                if visible_ids.contains(label.id.as_str()) {
+                    by_label
+                        .entry(label.id.clone())
+                        .or_default()
+                        .push(activity.clone());
+                }
+            }
+        }
+
+        let assigned_activity_ids = by_label
+            .values()
+            .flatten()
+            .map(|activity| activity.id.clone())
+            .collect::<Vec<_>>();
+        let assignments_by_activity = group_assignments(
+            self.assignment_repo
+                .list_for_activities(&assigned_activity_ids)
+                .await?,
+        );
+        let splits_by_activity = group_splits(
+            self.split_repo
+                .list_for_activities(&assigned_activity_ids)
+                .await?,
+        );
+        let record_details = self
+            .record_repo
+            .list_for_activity_ids(&assigned_activity_ids)
+            .await?;
+        let activity_record_ids = record_details
+            .iter()
+            .flat_map(|detail| {
+                detail
+                    .activities
+                    .iter()
+                    .map(|membership| (membership.activity_id.clone(), detail.record.id.clone()))
+            })
+            .collect::<HashMap<_, _>>();
+
+        let taxonomy = self
+            .taxonomy_service
+            .get_taxonomy(SPENDING_TAXONOMY)
+            .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+        let category_metadata = taxonomy
+            .map(|value| value.categories)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|category| {
+                (
+                    category.id,
+                    (category.name, Some(category.color), category.parent_id),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let reporting_unit = req.reporting_unit.unwrap_or_else(|| "USD".to_string());
+        let fx_as_of = window_end
+            .map(|date| date.date_naive())
+            .unwrap_or_else(|| Utc::now().date_naive());
+
+        let mut output = Vec::with_capacity(labels.len());
+        for label in labels {
+            let label_activities = by_label.remove(&label.id).unwrap_or_default();
+            let mut total = Decimal::ZERO;
+            let mut daily = HashMap::<String, Decimal>::new();
+            let mut by_category = HashMap::<String, CategoryAccumulator>::new();
+            let mut records = HashSet::<String>::new();
+            let mut included_count = 0;
+            let mut excluded_count = 0;
+            let mut missing_conversions = HashSet::<String>::new();
+            let mut excluded_native_totals = HashMap::<String, Decimal>::new();
+            let mut observed_dates = Vec::<NaiveDate>::new();
+
+            for activity in &label_activities {
+                let observed_date =
+                    wealthfolio_core::utils::time_utils::activity_date_in_user_timezone(
+                        activity.activity_date,
+                        timezone,
+                    );
+                observed_dates.push(observed_date);
+                let Some(classification) = classification_for(activity, &account_types) else {
+                    continue;
+                };
+                let native_amount = classification.spending_amount(activity_abs_amount(activity));
+                if native_amount == Decimal::ZERO {
+                    continue;
+                }
+                let Some(amount) = fx_to_target(
+                    self.fx_service.as_ref(),
+                    native_amount,
+                    &activity.currency,
+                    &reporting_unit,
+                    fx_as_of,
+                ) else {
+                    excluded_count += 1;
+                    missing_conversions.insert(activity.currency.clone());
+                    *excluded_native_totals
+                        .entry(activity.currency.clone())
+                        .or_default() += native_amount;
+                    continue;
+                };
+                included_count += 1;
+                total += amount;
+                if let Some(record_id) = activity_record_ids.get(&activity.id) {
+                    records.insert(record_id.clone());
+                }
+                let day = format!(
+                    "{:04}-{:02}-{:02}",
+                    observed_date.year(),
+                    observed_date.month(),
+                    observed_date.day()
+                );
+                *daily.entry(day).or_default() += amount;
+
+                let allocations = allocations_for_taxonomy(
+                    &activity.id,
+                    SPENDING_TAXONOMY,
+                    native_amount,
+                    &assignments_by_activity,
+                    &splits_by_activity,
+                );
+                if allocations.is_empty() {
+                    add_event_category_allocation(
+                        None,
+                        amount,
+                        &category_metadata,
+                        &mut by_category,
+                    );
+                } else {
+                    for allocation in allocations {
+                        if let Some(allocation_amount) = fx_to_target(
+                            self.fx_service.as_ref(),
+                            allocation.amount,
+                            &activity.currency,
+                            &reporting_unit,
+                            fx_as_of,
+                        ) {
+                            add_event_category_allocation(
+                                Some(&allocation.category_id),
+                                allocation_amount,
+                                &category_metadata,
+                                &mut by_category,
+                            );
+                        }
+                    }
+                }
+            }
+
+            observed_dates.sort_unstable();
+            let considered = included_count + excluded_count;
+            let mut missing_conversions = missing_conversions.into_iter().collect::<Vec<_>>();
+            missing_conversions.sort();
+            output.push(LabelSpendingSummary {
+                label_id: label.id,
+                label_name: label.name,
+                description: label.description,
+                color: label.color,
+                starts_on: label.starts_on,
+                ends_on: label.ends_on,
+                observed_start_date: observed_dates.first().map(ToString::to_string),
+                observed_end_date: observed_dates.last().map(ToString::to_string),
+                total_spending: decimal_to_f64(total),
+                record_count: records.len(),
+                activity_count: included_count,
+                reporting_unit: reporting_unit.clone(),
+                additive: false,
+                conversion_coverage: ConversionCoverage {
+                    reporting_unit: reporting_unit.clone(),
+                    included_activity_count: included_count,
+                    excluded_activity_count: excluded_count,
+                    missing_conversions,
+                    excluded_native_totals: excluded_native_totals
+                        .into_iter()
+                        .map(|(unit, amount)| (unit, decimal_to_f64(amount)))
+                        .collect(),
+                    coverage_ratio: if considered == 0 {
+                        1.0
+                    } else {
+                        included_count as f64 / considered as f64
+                    },
+                },
+                by_category: by_category
+                    .into_iter()
+                    .map(
+                        |(key, (category_id, category_name, color, amount, count))| {
+                            (
+                                key,
+                                EventCategorySpending {
+                                    category_id,
+                                    category_name,
+                                    color,
+                                    amount: decimal_to_f64(amount),
+                                    transaction_count: count,
+                                },
+                            )
+                        },
+                    )
+                    .collect(),
+                daily_spending: daily
+                    .into_iter()
+                    .map(|(day, amount)| (day, decimal_to_f64(amount)))
+                    .collect(),
+            });
+        }
+        Ok(output)
+    }
 }
 
 // ====================== EventSpendingSummary (per-event rollups) ======================
@@ -2051,6 +2390,46 @@ mod tests {
 
         assert_eq!(summary.total_spending, 0.0);
         assert!(summary.by_category.is_empty());
+    }
+
+    #[test]
+    fn period_summary_reports_missing_conversion_coverage() {
+        let (usd_charge, _) = spending_activity("usd-charge", "WITHDRAWAL", 80, "groceries", 1);
+        let (mut points_charge, _) =
+            spending_activity("points-charge", "WITHDRAWAL", 25, "groceries", 2);
+        points_charge.currency = "POINT".to_string();
+        let activity_refs = vec![&usd_charge, &points_charge];
+        let account_types = HashMap::from([(
+            "card-account".to_string(),
+            account_types::CREDIT_CARD.to_string(),
+        )]);
+
+        let summary = summarize(
+            &activity_refs,
+            &account_types,
+            &HashSet::new(),
+            &FailingFx,
+            "USD",
+            NaiveDate::from_ymd_opt(2024, 1, 31).unwrap(),
+        );
+
+        assert_eq!(summary.outflow, 80.0);
+        assert_eq!(summary.count, 1);
+        assert_eq!(summary.conversion_coverage.reporting_unit, "USD");
+        assert_eq!(summary.conversion_coverage.included_activity_count, 1);
+        assert_eq!(summary.conversion_coverage.excluded_activity_count, 1);
+        assert_eq!(
+            summary.conversion_coverage.missing_conversions,
+            vec!["POINT"]
+        );
+        assert_eq!(
+            summary
+                .conversion_coverage
+                .excluded_native_totals
+                .get("POINT"),
+            Some(&25.0)
+        );
+        assert_eq!(summary.conversion_coverage.coverage_ratio, 0.5);
     }
 
     #[test]

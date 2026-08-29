@@ -905,11 +905,19 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: Some("moze".to_string()),
+            source_record_id: Some(" realm-record-1 ".to_string()),
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
 
         let converted = NewActivity::from(import);
+        assert_eq!(converted.source_system.as_deref(), Some("CSV:MOZE"));
+        assert_eq!(
+            converted.source_record_id.as_deref(),
+            Some("realm-record-1")
+        );
         let asset = converted.asset.expect("asset should be present");
         assert_eq!(asset.quote_ccy.as_deref(), Some("GBp"));
         assert_eq!(asset.instrument_type.as_deref(), Some("EQUITY"));
@@ -917,6 +925,18 @@ mod tests {
         assert_eq!(asset.quote_mode.as_deref(), Some("MANUAL"));
         assert_eq!(asset.provider_id.as_deref(), Some("YAHOO"));
         assert_eq!(asset.provider_symbol.as_deref(), Some("AZN.L"));
+    }
+
+    #[test]
+    fn csv_transfer_group_ids_are_namespaced() {
+        assert_eq!(
+            normalize_csv_group_id("CSV:MOZE", Some("transfer-1".to_string())).as_deref(),
+            Some("csv:moze:transfer-1")
+        );
+        assert_eq!(
+            normalize_csv_group_id("CSV:MOZE", Some("csv:moze:transfer-1".to_string())).as_deref(),
+            Some("csv:moze:transfer-1")
+        );
     }
 
     #[test]
@@ -955,6 +975,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -1000,6 +1023,9 @@ mod tests {
                 subtype: Some(subtype.to_string()),
                 asset_id: None,
                 isin: None,
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
                 force_import: false,
                 is_external: Some(is_external),
             };
@@ -1049,6 +1075,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(false),
         };
@@ -1090,6 +1119,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };

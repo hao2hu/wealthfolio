@@ -62,7 +62,7 @@ import { cashActivityFlowMetadata } from "../lib/cash-activity-form-utils";
 import {
   isTransferCashActivity,
   stableArr,
-  toRowVM,
+  toRecordRows,
   type TransactionRowVM,
 } from "../lib/transactions-helpers";
 import { useCashActivitySearch } from "../hooks/use-cash-activity-search";
@@ -74,8 +74,13 @@ import {
   useSetActivityEvent,
   useUnassignActivityCategory,
 } from "../hooks/use-cash-activities";
-import { useEventTypes, useSpendingEvents } from "../hooks/use-spending-events";
+import {
+  useActivitySpendingLabels,
+  useSpendingLabelMutations,
+  useSpendingLabels,
+} from "../hooks/use-spending-labels";
 import { useSpendingSettings } from "../hooks/use-spending-settings";
+import { useSpendingUnits } from "../hooks/use-spending-units";
 import { invalidateSpendingCaches } from "../lib/invalidation";
 import type {
   CashActivitySearchRequest,
@@ -197,7 +202,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     const urlTypes = searchParams.get("types");
     const urlAccount = searchParams.get("account");
     const urlAccounts = searchParams.get("accounts") ?? urlAccount;
-    const urlEvents = searchParams.get("events");
+    const urlLabels = searchParams.get("labels") ?? searchParams.get("events");
     const urlSearchQuery = searchParams.get("q");
     const urlAmountMin = searchParams.get("amountMin");
     const urlAmountMax = searchParams.get("amountMax");
@@ -240,8 +245,8 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     const [selectedSubcategories, setSelectedSubcategories] = useState<Set<string>>(() =>
       parseSetParam(urlSubcategoryId),
     );
-    const [selectedEvents, setSelectedEvents] = useState<Set<string>>(() =>
-      parseSetParam(urlEvents),
+    const [selectedLabels, setSelectedLabels] = useState<Set<string>>(() =>
+      parseSetParam(urlLabels),
     );
     const [amountRange, setAmountRange] = useState<AmountRange>(() =>
       parseAmountRange(urlAmountMin, urlAmountMax),
@@ -249,6 +254,17 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     const [dateRange, setDateRange] = useState<DateRange | undefined>(() =>
       parseDateRangeParams(urlStartDate, urlEndDate),
     );
+
+    // One release-window compatibility rewrite for saved Event-filter URLs.
+    // Event ids are preserved as label ids by the migration.
+    useEffect(() => {
+      const legacyEvents = searchParams.get("events");
+      if (!legacyEvents || searchParams.has("labels")) return;
+      const next = new URLSearchParams(searchParams);
+      next.set("labels", legacyEvents);
+      next.delete("events");
+      setSearchParams(next, { replace: true });
+    }, [searchParams, setSearchParams]);
 
     useEffect(() => {
       applyingUrlParamsRef.current = true;
@@ -276,8 +292,8 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
         const next = parseSetParam(urlSubcategoryId);
         return setsEqual(prev, next) ? prev : next;
       });
-      setSelectedEvents((prev) => {
-        const next = parseSetParam(urlEvents);
+      setSelectedLabels((prev) => {
+        const next = parseSetParam(urlLabels);
         return setsEqual(prev, next) ? prev : next;
       });
       setAmountRange((prev) => {
@@ -294,7 +310,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       urlAmountMin,
       urlCategoryId,
       urlEndDate,
-      urlEvents,
+      urlLabels,
       urlSearchQuery,
       urlStartDate,
       urlStatus,
@@ -326,7 +342,8 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       }
       setSet("category", selectedCategories);
       setSet("subcategory", selectedSubcategories);
-      setSet("events", selectedEvents);
+      setSet("labels", selectedLabels);
+      next.delete("events");
       setOrDelete("q", searchInputRef.current || null);
       setOrDelete("amountMin", amountRange.min != null ? String(amountRange.min) : null);
       setOrDelete("amountMax", amountRange.max != null ? String(amountRange.max) : null);
@@ -343,7 +360,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       selectedAccounts,
       selectedCategories,
       selectedSubcategories,
-      selectedEvents,
+      selectedLabels,
       debouncedSearch,
       amountRange,
       dateRange,
@@ -395,8 +412,13 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       setShowTransferForm(false);
       setTransferFormActivity(undefined);
     }, []);
-    const { data: events = [] } = useSpendingEvents();
-    const { data: eventTypes = [] } = useEventTypes();
+    const { data: spendingLabels = [] } = useSpendingLabels();
+    const { data: spendingUnits = [] } = useSpendingUnits();
+    const unitsByCode = useMemo(
+      () => new Map(spendingUnits.map((unit) => [unit.code.toUpperCase(), unit])),
+      [spendingUnits],
+    );
+    const labelMutations = useSpendingLabelMutations();
     const spending = useTaxonomy(SPENDING_TAXONOMY);
     const income = useTaxonomy(INCOME_TAXONOMY);
     const savings = useTaxonomy(SAVINGS_TAXONOMY);
@@ -445,7 +467,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
         activityTypes: stableArr(selectedTypes),
         categoryIds: expandedCategoryIds,
         subcategoryIds: stableArr(selectedSubcategories),
-        eventIds: stableArr(selectedEvents),
+        labelIds: stableArr(selectedLabels),
         status: statusFilter,
         startDate: dateRange?.from ? dateRange.from.toISOString() : undefined,
         endDate: dateRange?.to
@@ -466,7 +488,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       selectedTypes,
       expandedCategoryIds,
       selectedSubcategories,
-      selectedEvents,
+      selectedLabels,
       statusFilter,
       dateRange,
       amountRange,
@@ -475,6 +497,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     const {
       items,
       totalCount,
+      transactionCount,
       isLoading,
       isFetching,
       isFetchingNextPage,
@@ -491,13 +514,12 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       return m;
     }, [spendingAccounts]);
 
-    const eventsById = useMemo(() => new Map(events.map((e) => [e.id, e])), [events]);
-    const eventTypeById = useMemo(() => new Map(eventTypes.map((t) => [t.id, t])), [eventTypes]);
-
     const rows: TransactionRowVM[] = useMemo(
-      () => items.map((it) => toRowVM(it, allCategories)),
+      () => toRecordRows(items, allCategories),
       [items, allCategories],
     );
+    const loadedActivityIds = useMemo(() => items.map((item) => item.id), [items]);
+    const { data: labelsByActivity = {} } = useActivitySpendingLabels(loadedActivityIds);
     const bulkCategoryScope = useMemo<QuickCategorizeScope | null>(() => {
       if (selectedRowIds.size === 0) return null;
       const buckets = new Set(
@@ -520,7 +542,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       selectedAccounts.size > 0 ||
       selectedCategories.size > 0 ||
       selectedSubcategories.size > 0 ||
-      selectedEvents.size > 0 ||
+      selectedLabels.size > 0 ||
       amountRange.min != null ||
       amountRange.max != null ||
       !!dateRange?.from ||
@@ -533,7 +555,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       setSelectedAccounts(new Set());
       setSelectedCategories(new Set());
       setSelectedSubcategories(new Set());
-      setSelectedEvents(new Set());
+      setSelectedLabels(new Set());
       setAmountRange({ min: null, max: null });
       setDateRange(undefined);
     }, []);
@@ -697,12 +719,6 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       },
       [unassignMutation],
     );
-    const handleSetEvent = useCallback(
-      (activityId: string, eventId: string | null) => {
-        setEventMutation.mutate({ activityId, eventId });
-      },
-      [setEventMutation],
-    );
     const handleSaveSplits = useCallback(
       async (activityId: string, splits: NewActivitySplit[]) => {
         await replaceSplitsMutation.mutateAsync({ activityId, splits });
@@ -736,12 +752,16 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     );
     const handleDeleteRow = useCallback((row: TransactionRowVM) => {
       const activityType = getEffectiveCashActivityType(row.activity);
-      setDeletingIds([row.activity.id]);
-      setDeletePreview({
-        activityType,
-        amount: row.activity.amount ?? null,
-        currency: row.activity.currency,
-      });
+      setDeletingIds(row.activityIds);
+      setDeletePreview(
+        row.activityIds.length === 1
+          ? {
+              activityType,
+              amount: row.activity.amount ?? null,
+              currency: row.activity.currency,
+            }
+          : undefined,
+      );
     }, []);
     const handleLinkTransfer = useCallback((row: TransactionRowVM) => {
       setTransferMatchDialog({ open: true, mode: "link", row });
@@ -750,25 +770,26 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
       setTransferMatchDialog({ open: true, mode: "unlink", row });
     }, []);
 
-    const handleToggleRow = useCallback((id: string) => {
+    const handleToggleRow = useCallback((activityIds: string[]) => {
       setSelectedRowIds((prev) => {
         const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
+        const allSelected = activityIds.every((id) => next.has(id));
+        activityIds.forEach((id) => (allSelected ? next.delete(id) : next.add(id)));
         return next;
       });
     }, []);
 
     const allVisibleSelected =
-      rows.length > 0 && rows.every((r) => selectedRowIds.has(r.activity.id));
+      rows.length > 0 && rows.every((r) => r.activityIds.every((id) => selectedRowIds.has(id)));
     const someVisibleSelected =
-      rows.some((r) => selectedRowIds.has(r.activity.id)) && !allVisibleSelected;
+      rows.some((r) => r.activityIds.some((id) => selectedRowIds.has(id))) && !allVisibleSelected;
 
     const toggleSelectAllVisible = () => {
       setSelectedRowIds((prev) => {
         const next = new Set(prev);
-        if (allVisibleSelected) rows.forEach((r) => next.delete(r.activity.id));
-        else rows.forEach((r) => next.add(r.activity.id));
+        rows.forEach((row) =>
+          row.activityIds.forEach((id) => (allVisibleSelected ? next.delete(id) : next.add(id))),
+        );
         return next;
       });
     };
@@ -805,9 +826,9 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
         }),
       [subcategoriesForFilter, allCategories],
     );
-    const eventOptions = useMemo<FilterOption[]>(
-      () => events.map((e) => ({ value: e.id, label: e.name })),
-      [events],
+    const labelOptions = useMemo<FilterOption[]>(
+      () => spendingLabels.map((label) => ({ value: label.id, label: label.name })),
+      [spendingLabels],
     );
 
     const handleCategoriesChange = useCallback(
@@ -851,30 +872,75 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
             {t("spending:txTab.loading")}
           </>
         ) : (
-          t("spending:txTab.loadMore", { count: totalCount - rows.length })
+          t("spending:txTab.loadMore", { count: totalCount - items.length })
         )}
       </Button>
     ) : null;
 
     const renderRows = () =>
       rows.map((r) => {
-        const eventId = r.activity.eventId ?? null;
-        const ev = eventId ? eventsById.get(eventId) : null;
-        const eventTypeColor = ev ? (eventTypeById.get(ev.eventTypeId)?.color ?? null) : null;
+        const labelCounts = new Map<string, number>();
+        r.activityIds.forEach((activityId) => {
+          (labelsByActivity[activityId] ?? []).forEach((label) =>
+            labelCounts.set(label.id, (labelCounts.get(label.id) ?? 0) + 1),
+          );
+        });
+        const selectedLabelIds = new Set(
+          [...labelCounts]
+            .filter(([, count]) => count === r.activityIds.length)
+            .map(([labelId]) => labelId),
+        );
+        const partialLabelIds = new Set(
+          [...labelCounts]
+            .filter(([, count]) => count > 0 && count < r.activityIds.length)
+            .map(([labelId]) => labelId),
+        );
         const RowComponent = isMobile ? TransactionCard : TransactionRow;
         return (
           <RowComponent
-            key={r.activity.id}
+            key={r.activity.spendingRecord?.id ?? r.activity.id}
             row={r}
             account={accountById.get(r.activity.accountId)}
-            event={ev ?? null}
-            eventTypeColor={eventTypeColor}
+            recordAccounts={r.activities
+              .map((activity) => accountById.get(activity.accountId))
+              .filter((account): account is Account => account != null)}
+            labels={spendingLabels}
+            unitsByCode={unitsByCode}
+            selectedLabelIds={selectedLabelIds}
+            partialLabelIds={partialLabelIds}
             appTimezone={appTimezone}
-            isSelected={selectedRowIds.has(r.activity.id)}
-            onToggleSelect={handleToggleRow}
+            isSelected={r.activityIds.every((id) => selectedRowIds.has(id))}
+            onToggleSelect={() => handleToggleRow(r.activityIds)}
             onAssignCategory={handleAssignCategory}
             onClearCategory={handleClearCategory}
-            onSetEvent={handleSetEvent}
+            onToggleLabel={async (labelId, remove) => {
+              const assignments = r.activityIds.map((activityId) => ({ activityId, labelId }));
+              try {
+                if (remove) {
+                  await Promise.all(
+                    assignments.map((item) => labelMutations.unassign.mutateAsync(item)),
+                  );
+                } else {
+                  await Promise.all(
+                    assignments.map((item) => labelMutations.assign.mutateAsync(item)),
+                  );
+                }
+              } catch {
+                toast.error("Failed to update labels.");
+              }
+            }}
+            onCreateLabel={async (name) => {
+              try {
+                const label = await labelMutations.create.mutateAsync({ name });
+                await Promise.all(
+                  r.activityIds.map((activityId) =>
+                    labelMutations.assign.mutateAsync({ activityId, labelId: label.id }),
+                  ),
+                );
+              } catch {
+                toast.error("Failed to create label.");
+              }
+            }}
             onMarkReimbursement={(row) => markReimbursementMutation.mutate(row)}
             onEditSplits={setSplittingActivity}
             onEdit={handleEditRow}
@@ -917,27 +983,29 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
           onCategoriesChange={handleCategoriesChange}
           selectedSubcategories={selectedSubcategories}
           onSubcategoriesChange={setSelectedSubcategories}
-          selectedEvents={selectedEvents}
-          onEventsChange={setSelectedEvents}
+          selectedLabels={selectedLabels}
+          onLabelsChange={setSelectedLabels}
           amountRange={amountRange}
           onAmountRangeChange={setAmountRange}
           accountOptions={accountOptions}
           typeOptions={typeOptions}
           categoryOptions={categoryOptions}
           subcategoryOptions={subcategoryOptions}
-          eventOptions={eventOptions}
-          hasEvents={events.length > 0}
+          labelOptions={labelOptions}
+          hasLabels={spendingLabels.length > 0}
           filtersActive={filtersActive}
           onClearAll={clearAllFilters}
           visibleCount={rows.length}
-          totalCount={totalCount}
+          totalCount={transactionCount}
           isRefreshing={isRefreshing}
           isMobile={isMobile}
         />
 
         {selectedRowIds.size > 0 && (
           <TransactionsBulkBar
-            selectedCount={selectedRowIds.size}
+            selectedCount={
+              rows.filter((row) => row.activityIds.every((id) => selectedRowIds.has(id))).length
+            }
             categoryScope={bulkCategoryScope}
             onCategorize={handleBulkCategorize}
             onTagEvent={handleBulkSetEvent}
@@ -1027,9 +1095,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
                   <TableHead className="hidden md:table-cell">
                     {t("spending:filters.category")}
                   </TableHead>
-                  <TableHead className="hidden lg:table-cell">
-                    {t("spending:filters.event")}
-                  </TableHead>
+                  <TableHead className="hidden lg:table-cell">Labels</TableHead>
                   <TableHead className="text-right">{t("common:amount")}</TableHead>
                   <TableHead className="w-12" />
                 </TableRow>

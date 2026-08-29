@@ -37,6 +37,10 @@ const SAVINGS_TAXONOMY = "savings_categories";
  */
 export interface TransactionRowVM {
   activity: CashActivity;
+  /** Activities currently loaded for the same human-facing spending record. */
+  activities: CashActivity[];
+  /** Stable selection/action targets for the loaded record members. */
+  activityIds: string[];
   category: {
     assignmentId: string;
     taxonomyId: string;
@@ -134,6 +138,8 @@ export function toRowVM(
 
   return {
     activity: item,
+    activities: [item],
+    activityIds: [item.id],
     category:
       splits.length === 0 && asg && cat
         ? {
@@ -148,4 +154,38 @@ export function toRowVM(
     splitCount: splits.length,
     needsReview: item.needsReview,
   };
+}
+
+/**
+ * Collapse activity search results into one row per canonical SpendingRecord.
+ * Singleton activities without record context remain independent rows.
+ */
+export function toRecordRows(
+  items: CashActivity[],
+  allCategories: Map<string, TaxonomyCategory>,
+): TransactionRowVM[] {
+  const rows: TransactionRowVM[] = [];
+  const rowByRecordId = new Map<string, TransactionRowVM>();
+
+  for (const item of items) {
+    const recordId = item.spendingRecord?.id;
+    if (!recordId) {
+      rows.push(toRowVM(item, allCategories));
+      continue;
+    }
+
+    const existing = rowByRecordId.get(recordId);
+    if (existing) {
+      existing.activities.push(item);
+      existing.activityIds.push(item.id);
+      existing.needsReview ||= item.needsReview;
+      continue;
+    }
+
+    const row = toRowVM(item, allCategories);
+    rowByRecordId.set(recordId, row);
+    rows.push(row);
+  }
+
+  return rows;
 }

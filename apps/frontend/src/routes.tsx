@@ -50,6 +50,8 @@ import SpendingSettingsCategoriesPage from "./pages/settings/spending/categories
 import SpendingSettingsEventsPage from "./pages/settings/spending/events/spending-events-page";
 import SpendingSettingsRulesPage from "./pages/settings/spending/rules/spending-rules-page";
 import SpendingSetupPage from "./pages/settings/spending/setup/spending-setup-page";
+import SpendingUnitsPage from "./pages/settings/spending/units/spending-units-page";
+import SpendingSchedulesPage from "./pages/settings/spending/schedules/spending-schedules-page";
 import GoalsDashboardPage from "@/features/goals/pages/goals-dashboard-page";
 import GoalNewPage from "@/features/goals/pages/goal-new-page";
 import GoalDetailPage from "@/features/goals/pages/goal-detail-page";
@@ -143,6 +145,8 @@ export function AppRoutes() {
             <Route path="spending/events" element={<SpendingSettingsEventsPage />} />
             <Route path="spending/rules" element={<SpendingSettingsRulesPage />} />
             <Route path="spending/setup" element={<SpendingSetupPage />} />
+            <Route path="spending/units" element={<SpendingUnitsPage />} />
+            <Route path="spending/schedules" element={<SpendingSchedulesPage />} />
             <Route path="market-data" element={<MarketDataSettingsPage />} />
             <Route path="market-data/import" element={<MarketDataImportPage />} />
             <Route path="securities" element={<AssetsPage />} />

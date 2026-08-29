@@ -1,0 +1,3 @@
+DROP TRIGGER IF EXISTS cleanup_reparented_spending_record;
+DROP TRIGGER IF EXISTS spending_record_after_activity_update;
+DROP TRIGGER IF EXISTS spending_record_after_activity_insert;

@@ -1561,6 +1561,8 @@ impl CashActivityServiceTrait for MockCashActivityService {
             wealthfolio_spending::cash_activities::CashActivitySearchResponse {
                 items,
                 total_count,
+                transaction_count: total_count,
+                activity_count: total_count,
             },
         )
     }
@@ -1769,6 +1771,7 @@ impl HealthServiceTrait for MockHealthService {
         _snapshot_service: Arc<dyn wealthfolio_core::portfolio::snapshot::SnapshotServiceTrait>,
         _activity_service: Arc<dyn ActivityServiceTrait>,
         _lot_repository: Arc<dyn wealthfolio_core::lots::LotRepositoryTrait>,
+        _unit_service: Arc<wealthfolio_core::units::UnitService>,
         _configured_timezone: Option<&str>,
         _client_timezone: Option<&str>,
     ) -> CoreResult<HealthStatus> {

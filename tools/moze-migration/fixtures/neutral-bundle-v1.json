@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "privacy": "synthetic-only",
+  "accounts": [
+    { "sourceId": "account-cash", "name": "Sample Chequing", "unit": "CAD" },
+    { "sourceId": "account-card", "name": "Sample Card", "unit": "CAD" },
+    { "sourceId": "account-reward", "name": "Sample Rewards", "unit": "POINT" }
+  ],
+  "units": [
+    { "code": "CAD", "kind": "fiat" },
+    { "code": "USD", "kind": "fiat" },
+    {
+      "code": "POINT",
+      "kind": "reward",
+      "valuation": { "target": "CAD", "rate": "0.01", "effectiveOn": "2026-01-01" }
+    }
+  ],
+  "records": [
+    { "sourceId": "record-expense", "type": "expense", "activitySourceIds": ["activity-expense"] },
+    {
+      "sourceId": "record-transfer",
+      "type": "transfer",
+      "activitySourceIds": ["activity-transfer-out", "activity-transfer-in"]
+    },
+    { "sourceId": "record-refund", "type": "refund", "activitySourceIds": ["activity-refund"] },
+    {
+      "sourceId": "record-composite",
+      "type": "expense",
+      "activitySourceIds": ["activity-payment", "activity-fee", "activity-discount"]
+    }
+  ],
+  "relationships": [{ "from": "record-refund", "to": "record-expense", "type": "refund_of" }],
+  "labels": [
+    { "sourceId": "label-daily", "name": "Daily", "startsOn": null, "endsOn": null },
+    {
+      "sourceId": "label-trip",
+      "name": "Sample Trip",
+      "startsOn": "2026-02-01",
+      "endsOn": "2026-02-15"
+    }
+  ],
+  "schedules": [
+    {
+      "sourceId": "schedule-monthly",
+      "frequency": "monthly",
+      "interval": 1,
+      "generatedRecordIds": ["generated-1", "generated-2"]
+    }
+  ],
+  "skipped": { "budgets": 1 }
+}

@@ -712,6 +712,9 @@ export function createDraftActivities(
     const rawInstrumentType = ignoresAssetFields
       ? undefined
       : getColumnValue(row, ImportFormat.INSTRUMENT_TYPE);
+    const sourceSystem = getColumnValue(row, ImportFormat.SOURCE_SYSTEM)?.trim() || undefined;
+    const sourceRecordId = getColumnValue(row, ImportFormat.SOURCE_RECORD_ID)?.trim() || undefined;
+    const sourceGroupId = getColumnValue(row, ImportFormat.TRANSFER_GROUP_ID)?.trim() || undefined;
 
     // Parse and normalize values
     const activityDate = parseDateValue(rawDate, dateFormat);
@@ -829,7 +832,7 @@ export function createDraftActivities(
       activityType === ActivityType.TRANSFER_IN || activityType === ActivityType.TRANSFER_OUT;
     const accountType = accountTypeById?.get(accountId);
     const isExternal = isTransfer
-      ? signedFxTransferType
+      ? sourceGroupId || signedFxTransferType
         ? false
         : !rawType?.trim().toUpperCase().includes("INTERNAL")
       : inferExpenseReversalBoundary(activityType, subtype, accountType, rawType, rawSubtype);
@@ -880,6 +883,9 @@ export function createDraftActivities(
       subtype,
       isExternal,
       boundaryInference,
+      sourceSystem,
+      sourceRecordId,
+      sourceGroupId,
       accountId,
       comment,
       isEdited: false,
@@ -938,5 +944,8 @@ export function draftToActivityImport(draft: DraftActivity): ActivityImport {
     comment: draft.comment,
     forceImport: draft.forceImport ?? false,
     isExternal: isTransfer || isCredit ? draft.isExternal : undefined,
+    sourceSystem: draft.sourceSystem,
+    sourceRecordId: draft.sourceRecordId,
+    sourceGroupId: draft.sourceGroupId,
   };
 }

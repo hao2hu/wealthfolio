@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Icons,
-  PrivacyAmount,
   useDateFormatting,
 } from "@wealthfolio/ui";
 
@@ -28,19 +27,26 @@ import {
   type TransactionRowVM,
 } from "../lib/transactions-helpers";
 import { QuickCategorizePopover } from "./quick-categorize-popover";
-import { QuickEventPopover } from "./quick-event-popover";
+import { QuickLabelPopover } from "./quick-label-popover";
+import { TransactionNativeAmounts } from "./spending-amount";
+import type { SpendingLabel } from "../types/label";
+import type { SpendingUnit } from "../types/unit";
 
 interface TransactionCardProps {
   row: TransactionRowVM;
   account: Account | undefined;
-  event: { id: string; name: string; eventTypeId: string } | null;
-  eventTypeColor: string | null;
+  recordAccounts: Account[];
+  labels: SpendingLabel[];
+  unitsByCode: ReadonlyMap<string, SpendingUnit>;
+  selectedLabelIds: Set<string>;
+  partialLabelIds: Set<string>;
   appTimezone?: string;
   isSelected: boolean;
   onToggleSelect: (id: string) => void;
   onAssignCategory: (activityId: string, taxonomyId: string, categoryId: string) => void;
   onClearCategory: (activityId: string, taxonomyId: string) => void;
-  onSetEvent: (activityId: string, eventId: string | null) => void;
+  onToggleLabel: (labelId: string, remove: boolean) => Promise<void> | void;
+  onCreateLabel: (name: string) => Promise<void> | void;
   onMarkReimbursement: (row: TransactionRowVM) => void;
   onEditSplits: (row: TransactionRowVM) => void;
   onEdit: (row: TransactionRowVM) => void;
@@ -56,14 +62,18 @@ const CHIP =
 function TransactionCardImpl({
   row,
   account,
-  event,
-  eventTypeColor,
+  recordAccounts,
+  labels,
+  unitsByCode,
+  selectedLabelIds,
+  partialLabelIds,
   appTimezone,
   isSelected,
   onToggleSelect,
   onAssignCategory,
   onClearCategory,
-  onSetEvent,
+  onToggleLabel,
+  onCreateLabel,
   onMarkReimbursement,
   onEditSplits,
   onEdit,
@@ -76,14 +86,16 @@ function TransactionCardImpl({
 
   const { t } = useTranslation();
   const a = row.activity;
-  const { isOutflow, isIncome, isSaving, isNeutral, sign, safeAmount } = getTransactionDisplay(
-    a,
-    account?.accountType,
-  );
-  const accountName = account?.name ?? a.accountId;
+  const { isIncome, isSaving, isNeutral } = getTransactionDisplay(a, account?.accountType);
+  const accountName =
+    [...new Set(recordAccounts.map((item) => item.name))].join(" ↔ ") ||
+    account?.name ||
+    a.accountId;
   const activityType = getEffectiveCashActivityType(a);
   const isTransfer = isTransferCashActivity(a);
   const transferLinkStatus = getTransferLinkStatus(a);
+  const record = a.spendingRecord;
+  const displayTitle = record?.title ?? a.notes;
   const canMarkReimbursement =
     isIncome && !isCreditCardAccountType(account?.accountType) && activityType !== "CREDIT";
   const formattedDate = formatDateTime(a.activityDate, dateFormatting, appTimezone);
@@ -108,8 +120,13 @@ function TransactionCardImpl({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
-              {a.notes ?? <span className="text-muted-foreground italic">—</span>}
+              {displayTitle ?? <span className="text-muted-foreground italic">—</span>}
             </span>
+            {record && record.activityCount > 1 && (
+              <Badge variant="secondary" className="shrink-0 text-[10px]">
+                {t("common:globalEvents.activities", { count: record.activityCount })}
+              </Badge>
+            )}
             {row.needsReview && (
               <Badge
                 variant="outline"
@@ -124,21 +141,12 @@ function TransactionCardImpl({
             {getCashActivityLabel(activityType, account?.accountType, a.subtype)}
           </div>
         </div>
-        <div
-          className={cn(
-            "shrink-0 text-sm font-medium tabular-nums",
-            isSaving
-              ? "text-[#6B8E54]"
-              : isOutflow
-                ? "text-destructive"
-                : isNeutral
-                  ? "text-muted-foreground"
-                  : "text-success",
-          )}
-        >
-          {sign}
-          <PrivacyAmount value={Math.abs(safeAmount)} currency={a.currency} />
-        </div>
+        <TransactionNativeAmounts
+          activities={row.activities}
+          accounts={recordAccounts.length > 0 ? recordAccounts : account ? [account] : []}
+          unitsByCode={unitsByCode}
+          className="shrink-0 text-sm font-medium tabular-nums"
+        />
       </div>
 
       <div className="mt-2.5 flex items-center gap-2 pl-7">
@@ -191,30 +199,29 @@ function TransactionCardImpl({
           />
         )}
 
-        <QuickEventPopover
-          selectedEventId={event?.id ?? null}
-          onSelect={(eventId) => onSetEvent(a.id, eventId)}
-          onClear={() => onSetEvent(a.id, null)}
-          activityId={a.id}
-          defaultDate={a.activityDate ? new Date(a.activityDate) : undefined}
+        <QuickLabelPopover
+          labels={labels}
+          selectedLabelIds={selectedLabelIds}
+          partialLabelIds={partialLabelIds}
+          onToggle={onToggleLabel}
+          onCreate={onCreateLabel}
           trigger={
-            event ? (
-              <button
-                type="button"
-                aria-label={t("spending:transactions.changeEvent", { name: event.name })}
-                className={cn(CHIP, "min-w-0")}
-              >
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: eventTypeColor ?? "var(--muted-foreground)" }}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{event.name}</span>
+            selectedLabelIds.size + partialLabelIds.size > 0 ? (
+              <button type="button" aria-label="Edit labels" className={cn(CHIP, "min-w-0")}>
+                <Icons.Tag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {labels
+                    .filter(
+                      (label) => selectedLabelIds.has(label.id) || partialLabelIds.has(label.id),
+                    )
+                    .map((label) => label.name)
+                    .join(", ")}
+                </span>
               </button>
             ) : (
               <button
                 type="button"
-                aria-label={t("spending:transactions.tagEvent")}
+                aria-label="Add labels"
                 className="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/60 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors"
               >
                 <Icons.Tag className="h-3.5 w-3.5" aria-hidden="true" />

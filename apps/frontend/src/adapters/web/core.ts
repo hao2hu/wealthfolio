@@ -205,6 +205,38 @@ export const COMMANDS: CommandMap = {
   // Spending cash activities + assignments
   list_cash_activities: { method: "GET", path: "/spending/cash-activities" },
   search_cash_activities: { method: "POST", path: "/spending/cash-activities/search" },
+  get_spending_record: { method: "GET", path: "/spending/records" },
+  create_spending_record: { method: "POST", path: "/spending/records" },
+  list_spending_labels: { method: "GET", path: "/spending/labels" },
+  list_units: { method: "GET", path: "/spending/units" },
+  create_unit: { method: "POST", path: "/spending/units" },
+  create_unit_valuation: { method: "POST", path: "/spending/unit-valuations" },
+  list_unit_valuations: { method: "GET", path: "/spending/unit-valuations" },
+  list_spending_schedules: { method: "GET", path: "/spending/schedules" },
+  create_spending_schedule: { method: "POST", path: "/spending/schedules" },
+  list_schedule_occurrences: { method: "GET", path: "/spending/schedule-occurrences" },
+  materialize_schedule_occurrences: { method: "POST", path: "/spending/schedule-occurrences" },
+  generate_schedule_occurrence: {
+    method: "POST",
+    path: "/spending/schedule-occurrences",
+  },
+  skip_schedule_occurrence: { method: "POST", path: "/spending/schedule-occurrences" },
+  set_spending_schedule_status: { method: "PUT", path: "/spending/schedules" },
+  link_schedule_occurrence: { method: "POST", path: "/spending/schedule-occurrences" },
+  replace_spending_schedule_from: { method: "POST", path: "/spending/schedules" },
+  create_spending_label: { method: "POST", path: "/spending/labels" },
+  get_spending_labels_for_activities: {
+    method: "POST",
+    path: "/spending/activity-labels/search",
+  },
+  assign_spending_label: { method: "POST", path: "/spending/activities" },
+  unassign_spending_label: { method: "DELETE", path: "/spending/activities" },
+  create_spending_merchant: { method: "POST", path: "/spending/merchants" },
+  add_spending_merchant_alias: { method: "POST", path: "/spending/merchant-aliases" },
+  set_spending_record_merchant: { method: "PUT", path: "/spending/records" },
+  list_spending_record_links: { method: "GET", path: "/spending/records" },
+  create_spending_record_link: { method: "POST", path: "/spending/record-links" },
+  delete_spending_record_link: { method: "DELETE", path: "/spending/record-links" },
   set_activity_event: { method: "PUT", path: "/spending/cash-activities" },
   get_activity_assignments: { method: "GET", path: "/spending/activities" },
   assign_activity_category: { method: "PUT", path: "/spending/activities" },
@@ -232,6 +264,8 @@ export const COMMANDS: CommandMap = {
   update_event: { method: "PUT", path: "/spending/events" },
   delete_event: { method: "DELETE", path: "/spending/events" },
   get_event_spending_summaries: { method: "POST", path: "/spending/event-spending-summaries" },
+  get_label_spending_summaries: { method: "POST", path: "/spending/label-spending-summaries" },
+  query_semantic_spending: { method: "POST", path: "/spending/semantic-query" },
   // Spending analytics
   get_spending_report: { method: "POST", path: "/spending/report" },
   get_spending_insight: { method: "POST", path: "/spending/insight" },
@@ -1381,6 +1415,169 @@ export const invoke = async <T>(command: string, payload?: Record<string, unknow
       body = JSON.stringify(request ?? {});
       break;
     }
+    case "get_spending_record": {
+      const { id } = payload as { id: string };
+      url += `/${encodeURIComponent(id)}`;
+      break;
+    }
+    case "create_spending_record": {
+      const { record } = payload as { record: Record<string, unknown> };
+      body = JSON.stringify(record);
+      break;
+    }
+    case "list_spending_labels": {
+      const { includeArchived } = payload as { includeArchived?: boolean };
+      url += `?includeArchived=${includeArchived === true}`;
+      break;
+    }
+    case "list_units": {
+      const { includeArchived } = payload as { includeArchived?: boolean };
+      url += `?includeArchived=${includeArchived === true}`;
+      break;
+    }
+    case "create_unit": {
+      const { unit } = payload as { unit: Record<string, unknown> };
+      body = JSON.stringify(unit);
+      break;
+    }
+    case "create_unit_valuation": {
+      const { valuation } = payload as { valuation: Record<string, unknown> };
+      body = JSON.stringify(valuation);
+      break;
+    }
+    case "list_spending_schedules":
+      break;
+    case "create_spending_schedule": {
+      const { schedule } = payload as { schedule: Record<string, unknown> };
+      body = JSON.stringify(schedule);
+      break;
+    }
+    case "list_schedule_occurrences": {
+      const { scheduleId, through } = (payload ?? {}) as {
+        scheduleId?: string;
+        through?: string;
+      };
+      const params = new URLSearchParams();
+      if (scheduleId) params.set("scheduleId", scheduleId);
+      if (through) params.set("through", through);
+      const query = params.toString();
+      if (query) url += `?${query}`;
+      break;
+    }
+    case "materialize_schedule_occurrences": {
+      const { through } = payload as { through: string };
+      body = JSON.stringify({ through });
+      break;
+    }
+    case "generate_schedule_occurrence": {
+      const { id } = payload as { id: string };
+      url += `/${encodeURIComponent(id)}/generate`;
+      break;
+    }
+    case "skip_schedule_occurrence": {
+      const { id } = payload as { id: string };
+      url += `/${encodeURIComponent(id)}/skip`;
+      break;
+    }
+    case "set_spending_schedule_status": {
+      const { id, status } = payload as { id: string; status: string };
+      url += `/${encodeURIComponent(id)}/status`;
+      body = JSON.stringify({ status });
+      break;
+    }
+    case "link_schedule_occurrence": {
+      const { id, recordId, overridden } = payload as {
+        id: string;
+        recordId: string;
+        overridden: boolean;
+      };
+      url += `/${encodeURIComponent(id)}/link`;
+      body = JSON.stringify({ recordId, overridden });
+      break;
+    }
+    case "replace_spending_schedule_from": {
+      const { id, effectiveDate, successor } = payload as {
+        id: string;
+        effectiveDate: string;
+        successor: Record<string, unknown>;
+      };
+      url += `/${encodeURIComponent(id)}/replace-from`;
+      body = JSON.stringify({ effectiveDate, successor });
+      break;
+    }
+    case "create_spending_label": {
+      const { label } = payload as { label: Record<string, unknown> };
+      body = JSON.stringify(label);
+      break;
+    }
+    case "get_spending_labels_for_activities": {
+      const { activityIds } = payload as { activityIds: string[] };
+      body = JSON.stringify({ activityIds });
+      break;
+    }
+    case "assign_spending_label": {
+      const { activityId, labelId, source, confidence, reviewState } = payload as {
+        activityId: string;
+        labelId: string;
+        source: string;
+        confidence?: number | null;
+        reviewState: string;
+      };
+      url += `/${encodeURIComponent(activityId)}/labels`;
+      body = JSON.stringify({ labelId, source, confidence, reviewState });
+      break;
+    }
+    case "unassign_spending_label": {
+      const { activityId, labelId } = payload as { activityId: string; labelId: string };
+      url += `/${encodeURIComponent(activityId)}/labels/${encodeURIComponent(labelId)}`;
+      break;
+    }
+    case "create_spending_merchant": {
+      const { canonicalName, defaultCategoryId } = payload as {
+        canonicalName: string;
+        defaultCategoryId?: string | null;
+      };
+      body = JSON.stringify({ canonicalName, defaultCategoryId });
+      break;
+    }
+    case "add_spending_merchant_alias": {
+      const { merchantId, alias, source } = payload as {
+        merchantId: string;
+        alias: string;
+        source: string;
+      };
+      body = JSON.stringify({ merchantId, alias, source });
+      break;
+    }
+    case "set_spending_record_merchant": {
+      const { recordId, merchantId } = payload as {
+        recordId: string;
+        merchantId: string | null;
+      };
+      url += `/${encodeURIComponent(recordId)}/merchant`;
+      body = JSON.stringify({ merchantId });
+      break;
+    }
+    case "list_spending_record_links": {
+      const { recordId } = payload as { recordId: string };
+      url += `/${encodeURIComponent(recordId)}/links`;
+      break;
+    }
+    case "create_spending_record_link": {
+      const { fromRecordId, toRecordId, relationshipType, source } = payload as {
+        fromRecordId: string;
+        toRecordId: string;
+        relationshipType: string;
+        source: string;
+      };
+      body = JSON.stringify({ fromRecordId, toRecordId, relationshipType, source });
+      break;
+    }
+    case "delete_spending_record_link": {
+      const { id } = payload as { id: string };
+      url += `/${encodeURIComponent(id)}`;
+      break;
+    }
     case "set_activity_event": {
       const { activityId, eventId } = payload as {
         activityId: string;
@@ -1514,6 +1711,16 @@ export const invoke = async <T>(command: string, payload?: Record<string, unknow
     case "get_event_spending_summaries": {
       const { request } = (payload ?? {}) as { request?: Record<string, unknown> };
       body = JSON.stringify(request ?? null);
+      break;
+    }
+    case "get_label_spending_summaries": {
+      const { request } = payload as { request: Record<string, unknown> };
+      body = JSON.stringify(request);
+      break;
+    }
+    case "query_semantic_spending": {
+      const { request } = payload as { request: Record<string, unknown> };
+      body = JSON.stringify(request);
       break;
     }
     // Spending analytics

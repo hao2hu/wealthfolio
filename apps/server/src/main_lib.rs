@@ -121,11 +121,16 @@ pub struct AppState {
     pub portfolio_service: Arc<dyn PortfolioServiceTrait + Send + Sync>,
     pub spending_settings_service: Arc<wealthfolio_spending::settings::SpendingSettingsService>,
     pub cash_activity_service: Arc<wealthfolio_spending::cash_activities::CashActivityService>,
+    pub spending_record_service: Arc<wealthfolio_spending::records::SpendingRecordService>,
+    pub spending_label_service: Arc<wealthfolio_spending::labels::SpendingLabelService>,
+    pub unit_service: Arc<wealthfolio_core::units::UnitService>,
+    pub spending_schedule_service: Arc<wealthfolio_spending::schedules::SpendingScheduleService>,
     pub categorization_rules_service:
         Arc<wealthfolio_spending::categorization_rules::CategorizationRulesService>,
     pub events_service: Arc<wealthfolio_spending::events::EventsService>,
     pub budget_service: Arc<wealthfolio_spending::budget::BudgetService>,
     pub spending_analytics_service: Arc<wealthfolio_spending::analytics::AnalyticsService>,
+    pub semantic_spending_service: Arc<wealthfolio_spending::semantic::SemanticSpendingService>,
     pub spending_insight_service: Arc<wealthfolio_spending::insight::InsightService>,
     pub allocation_target_service: Arc<
         dyn wealthfolio_core::portfolio::allocation_targets::AllocationTargetServiceTrait
@@ -620,6 +625,52 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
         activity_events_repo.clone(),
     ));
 
+    let spending_records_repo: Arc<
+        dyn wealthfolio_spending::records::SpendingRecordRepositoryTrait,
+    > = Arc::new(
+        wealthfolio_storage_sqlite::spending::records::SpendingRecordRepository::new(
+            pool.clone(),
+            writer.clone(),
+        ),
+    );
+    let spending_record_service = Arc::new(
+        wealthfolio_spending::records::SpendingRecordService::new(spending_records_repo.clone()),
+    );
+    let spending_labels_repo: Arc<dyn wealthfolio_spending::labels::SpendingLabelRepositoryTrait> =
+        Arc::new(
+            wealthfolio_storage_sqlite::spending::labels::SpendingLabelRepository::new(
+                pool.clone(),
+                writer.clone(),
+            ),
+        );
+    let spending_label_service = Arc::new(wealthfolio_spending::labels::SpendingLabelService::new(
+        spending_labels_repo.clone(),
+    ));
+    let unit_service = Arc::new(wealthfolio_core::units::UnitService::new(
+        Arc::new(wealthfolio_storage_sqlite::units::UnitRepository::new(
+            pool.clone(),
+            writer.clone(),
+        )),
+        fx_service.clone(),
+    ));
+    let spending_schedule_repo: Arc<
+        dyn wealthfolio_spending::schedules::SpendingScheduleRepositoryTrait,
+    > = Arc::new(
+        wealthfolio_storage_sqlite::spending::schedules::SpendingScheduleRepository::new(
+            pool.clone(),
+            writer.clone(),
+        ),
+    );
+    let spending_schedule_service = Arc::new(
+        wealthfolio_spending::schedules::SpendingScheduleService::new(
+            spending_schedule_repo,
+            activity_service.clone(),
+            spending_records_repo.clone(),
+            spending_labels_repo.clone(),
+            activity_taxonomy_assignment_service.clone(),
+        ),
+    );
+
     // Spending: cash_activity_service depends on activity_repository + spending settings
     //          + the assignments service (so search() can batch-fetch assignments and apply
     //          status/category filters server-side).
@@ -632,6 +683,16 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
             activity_splits_repo.clone(),
             activity_events_repo.clone(),
             events_service.clone(),
+            spending_records_repo.clone(),
+            spending_labels_repo.clone(),
+        ),
+    );
+    let semantic_spending_service = Arc::new(
+        wealthfolio_spending::semantic::SemanticSpendingService::new(
+            cash_activity_service.clone(),
+            spending_labels_repo.clone(),
+            account_repo.clone(),
+            fx_service.clone(),
         ),
     );
 
@@ -690,6 +751,8 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
             events_service.clone(),
             fx_service.clone(),
             activity_events_repo.clone(),
+            spending_labels_repo.clone(),
+            spending_records_repo.clone(),
         ));
 
     // Spending: reconciled period insight (powers the Spending Insight dashboard).
@@ -771,6 +834,7 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
     // Create the AI environment and chat service using the new wealthfolio-ai crate
     let ai_environment = Arc::new(ServerAiEnvironment::new(
         base_currency.clone(),
+        timezone.clone(),
         account_service.clone(),
         activity_service.clone(),
         holdings_service.clone(),
@@ -790,6 +854,8 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
         net_worth_service.clone(),
         limits_service.clone(),
         cash_activity_service.clone(),
+        semantic_spending_service.clone(),
+        spending_schedule_service.clone(),
         activity_taxonomy_assignment_service.clone(),
         categorization_rules_service.clone(),
     ));
@@ -914,10 +980,15 @@ pub async fn build_state(config: &Config) -> anyhow::Result<Arc<AppState>> {
         portfolio_service,
         spending_settings_service,
         cash_activity_service,
+        spending_record_service,
+        spending_label_service,
+        unit_service,
+        spending_schedule_service,
         categorization_rules_service,
         events_service,
         budget_service,
         spending_analytics_service,
+        semantic_spending_service,
         spending_insight_service,
         allocation_target_service,
         drift_service,

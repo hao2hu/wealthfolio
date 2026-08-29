@@ -1,0 +1,120 @@
+---
+source: crates/ai/tests/tool_schemas.rs
+expression: snapshot
+---
+{
+  "name": "query_spending",
+  "parameters": {
+    "additionalProperties": false,
+    "properties": {
+      "displayMode": {
+        "enum": [
+          "full",
+          "compact"
+        ],
+        "type": "string"
+      },
+      "filters": {
+        "additionalProperties": false,
+        "properties": {
+          "accountIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "categoryIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "labelIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "merchantIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scheduleIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "enum": [
+                "POSTED",
+                "PENDING",
+                "DRAFT",
+                "VOID"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "from": {
+        "format": "date",
+        "type": "string"
+      },
+      "groupBy": {
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "year",
+          "account",
+          "accountType",
+          "merchant",
+          "category",
+          "label",
+          "schedule",
+          "nativeUnit",
+          "status"
+        ],
+        "type": "string"
+      },
+      "metrics": {
+        "items": {
+          "enum": [
+            "grossSpending",
+            "refunds",
+            "netSpending",
+            "income",
+            "savingTransfers",
+            "internalTransfers",
+            "fees",
+            "transactionCount",
+            "activityCount"
+          ],
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "reportingUnit": {
+        "type": "string"
+      },
+      "timezone": {
+        "type": "string"
+      },
+      "to": {
+        "format": "date",
+        "type": "string"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "type": "object"
+  }
+}

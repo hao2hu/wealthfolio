@@ -1,0 +1,6 @@
+Account,Currency,Type,Price,Fee,Name,Store,Date,Time,Note
+Sample Card,CAD,Expense,20,0,Sample lunch,Sample cafe,02/03/2026,12:30,Synthetic expense
+Sample Card,CAD,Refund,5,0,Sample refund,Sample cafe,02/04/2026,09:15,Synthetic refund
+Sample Cash,CAD,Transfer Out,50,0,Sample transfer,,02/05/2026,18:00,Synthetic transfer out
+Sample Card,CAD,Transfer In,50,0,Sample transfer,,02/05/2026,18:01,Synthetic transfer in
+Sample Card,CAD,Original Balance,3,0,Source opening balance,,,,

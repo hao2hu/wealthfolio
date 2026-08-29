@@ -17,6 +17,9 @@
 
 use rig::tool::{Tool, ToolDyn};
 use std::sync::Arc;
+use wealthfolio_agent_tools::tools::{
+    DraftSpendingSchedule, ListUpcomingSpendingSchedules, QuerySpending,
+};
 use wealthfolio_agent_tools::AgentTool;
 use wealthfolio_ai::env::test_env::MockEnvironment;
 use wealthfolio_ai::tools::{
@@ -193,6 +196,24 @@ schema_test!(snapshot_import_csv, ImportCsvTool::new(env(), "USD".into()));
 #[tokio::test]
 async fn snapshot_get_health_status() {
     let snapshot = schema_snapshot_dyn(&adapted(GetHealthStatus)).await;
+    insta::assert_json_snapshot!(snapshot);
+}
+
+#[tokio::test]
+async fn snapshot_query_spending() {
+    let snapshot = schema_snapshot_dyn(&adapted(QuerySpending)).await;
+    insta::assert_json_snapshot!(snapshot);
+}
+
+#[tokio::test]
+async fn snapshot_list_upcoming_spending_schedules() {
+    let snapshot = schema_snapshot_dyn(&adapted(ListUpcomingSpendingSchedules)).await;
+    insta::assert_json_snapshot!(snapshot);
+}
+
+#[tokio::test]
+async fn snapshot_draft_spending_schedule() {
+    let snapshot = schema_snapshot_dyn(&adapted(DraftSpendingSchedule)).await;
     insta::assert_json_snapshot!(snapshot);
 }
 

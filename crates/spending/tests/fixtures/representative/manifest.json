@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "privacy": "synthetic-only",
+  "tiers": {
+    "A": {
+      "fixture": "tier-a-canonical.json",
+      "scenarios": {
+        "accounts-and-units": ["acct-cash-cad", "acct-cash-usd", "acct-card", "acct-broker", "acct-points", "acct-archived"],
+        "simple-expense": ["record-grocery"],
+        "simple-income": ["record-income"],
+        "credit-card-purchase-and-payment": ["record-card-purchase", "record-card-payment"],
+        "internal-transfer": ["record-transfer"],
+        "cash-to-investment-saving": ["record-broker-transfer"],
+        "cross-currency-transfer": ["record-fx-transfer"],
+        "fee-and-discount": ["record-composite-order"],
+        "reward-and-refund": ["record-reward", "record-refund"],
+        "refund-link": ["link-refund-grocery"],
+        "reimbursement-and-repayment": ["record-receivable", "record-repayment"],
+        "split-category": ["activity-grocery"],
+        "composite-record": ["record-composite-order"],
+        "opening-and-adjustment": ["record-opening", "record-adjustment"],
+        "lifecycle-states": ["activity-pending", "activity-void", "activity-review"],
+        "unbounded-bounded-overlapping-labels": ["label-daily", "label-sample-trip"],
+        "prepayment-outside-bounds": ["activity-prepaid-flight"],
+        "archived-label": ["label-old-project"],
+        "recurrence": ["schedule-monthly", "schedule-weekly", "schedule-month-end", "schedule-successor"],
+        "missing-fx": ["activity-points"],
+        "duplicate-source-identity": ["source-grocery-001"],
+        "economic-equality-distinct-source": ["activity-equal-a", "activity-equal-b"]
+      }
+    },
+    "B": {
+      "builder": "representative_fixtures.rs::build_tier_b",
+      "activityCount": 120
+    }
+  }
+}

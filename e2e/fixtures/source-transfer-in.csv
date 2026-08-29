@@ -1,0 +1,2 @@
+Date,ActivityType,Amount,Currency,Fee,Comment,Subtype,SourceSystem,SourceRecordId,TransferGroupId
+2026-02-06T02:01:00Z,TRANSFER_IN,50,CAD,0,Synthetic transfer in,,MOZE_E2E,record-transfer-in,transfer-e2e

@@ -78,7 +78,7 @@ pub(crate) fn broker_activity_identity(
     source_record_id: Option<&str>,
 ) -> Option<BrokerActivityIdentity> {
     let source_system = normalize_source_system(source_system?)?;
-    if matches!(source_system.as_str(), "MANUAL" | "CSV") {
+    if super::is_user_import_source_system(&source_system) {
         return None;
     }
 
@@ -428,4 +428,19 @@ fn hex_prefix(bytes: &[u8], chars: usize) -> String {
     }
     out.truncate(chars);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn namespaced_csv_identity_is_not_a_broker_identity() {
+        assert!(broker_activity_identity(
+            Some("CSV:MOZE"),
+            Some("provider-account"),
+            Some("record-1")
+        )
+        .is_none());
+    }
 }

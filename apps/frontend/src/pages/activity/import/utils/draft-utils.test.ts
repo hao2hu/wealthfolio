@@ -154,6 +154,40 @@ describe("expense reversal boundary reconciliation", () => {
   });
 });
 
+describe("CSV source provenance", () => {
+  it("carries source identity and an explicit transfer group through the review draft", () => {
+    const provenanceHeaders = [
+      ...headers,
+      ImportFormat.SOURCE_SYSTEM,
+      ImportFormat.SOURCE_RECORD_ID,
+      ImportFormat.TRANSFER_GROUP_ID,
+    ];
+    const [draft] = createDraftActivities(
+      [["2026-02-05", "TRANSFER_OUT", "50", "CAD", "MOZE", "record-transfer-out", "transfer-1"]],
+      provenanceHeaders,
+      {
+        ...baseMapping,
+        fieldMappings: Object.fromEntries(provenanceHeaders.map((header) => [header, header])),
+        activityMappings: { [ActivityType.TRANSFER_OUT]: ["TRANSFER_OUT"] },
+      },
+      parseConfig,
+      "account-1",
+    );
+
+    expect(draft).toMatchObject({
+      sourceSystem: "MOZE",
+      sourceRecordId: "record-transfer-out",
+      sourceGroupId: "transfer-1",
+      isExternal: false,
+    });
+    expect(draftToActivityImport(draft)).toMatchObject({
+      sourceSystem: "MOZE",
+      sourceRecordId: "record-transfer-out",
+      sourceGroupId: "transfer-1",
+    });
+  });
+});
+
 describe("createDraftActivities explicit activity mapping", () => {
   it("uses the resolved asset currency for security rows when the CSV has no currency column", () => {
     const [draft] = createDraftActivities(
@@ -1146,6 +1180,28 @@ describe("createDraftActivities explicit activity mapping", () => {
 
     expect(draft.activityType).toBe(ActivityType.WITHDRAWAL);
     expect(draft.errors.activityType).toBeUndefined();
+  });
+
+  it("accepts outgoing cash transfers for credit card imports", () => {
+    const [draft] = createDraftActivities(
+      [["2022-09-25T15:59:44.000Z", "TRANSFER_OUT", "102.73", "CAD"]],
+      headers,
+      {
+        ...baseMapping,
+        activityMappings: {
+          [ActivityType.TRANSFER_OUT]: ["TRANSFER_OUT"],
+        },
+      },
+      parseConfig,
+      "card-1",
+      new Set(["card-1"]),
+      new Map([["card-1", AccountType.CREDIT_CARD]]),
+      { importProfile: getActivityImportProfileForAccountType(AccountType.CREDIT_CARD) },
+    );
+
+    expect(draft.activityType).toBe(ActivityType.TRANSFER_OUT);
+    expect(draft.errors).toEqual({});
+    expect(draft.status).toBe("valid");
   });
 
   it("ignores stale investment columns for transaction import profiles", () => {

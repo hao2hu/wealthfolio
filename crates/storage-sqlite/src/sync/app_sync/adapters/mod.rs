@@ -144,6 +144,50 @@ pub fn default_adapter_descriptors() -> Vec<EntityAdapterDescriptor> {
             table_name: "spending_event_types",
         },
         EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingRecord,
+            table_name: "spending_records",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingRecordActivity,
+            table_name: "spending_record_activities",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingMerchant,
+            table_name: "spending_merchants",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingMerchantAlias,
+            table_name: "spending_merchant_aliases",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingRecordLink,
+            table_name: "spending_record_links",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingLabel,
+            table_name: "spending_labels",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingActivityLabel,
+            table_name: "spending_activity_labels",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::Unit,
+            table_name: "units",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::UnitValuation,
+            table_name: "unit_valuations",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingSchedule,
+            table_name: "spending_schedules",
+        },
+        EntityAdapterDescriptor {
+            entity: SyncEntity::SpendingScheduleOccurrence,
+            table_name: "spending_schedule_occurrences",
+        },
+        EntityAdapterDescriptor {
             entity: SyncEntity::BudgetGroup,
             table_name: "budget_groups",
         },

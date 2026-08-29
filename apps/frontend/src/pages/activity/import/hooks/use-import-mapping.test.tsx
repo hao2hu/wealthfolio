@@ -37,6 +37,14 @@ describe("useImportMapping activity type mappings", () => {
     expect(incomeMapping[ImportFormat.TAX]).toBe("Withholding Tax");
   });
 
+  it("auto-maps generic source identity and transfer-group columns", () => {
+    const mapping = initializeColumnMapping(["SourceSystem", "SourceRecordId", "TransferGroupId"]);
+
+    expect(mapping[ImportFormat.SOURCE_SYSTEM]).toBe("SourceSystem");
+    expect(mapping[ImportFormat.SOURCE_RECORD_ID]).toBe("SourceRecordId");
+    expect(mapping[ImportFormat.TRANSFER_GROUP_ID]).toBe("TransferGroupId");
+  });
+
   it("starts with exact identity mappings for canonical activity types", () => {
     const { result } = renderHook(() => useImportMapping(), {
       wrapper: createWrapper(),

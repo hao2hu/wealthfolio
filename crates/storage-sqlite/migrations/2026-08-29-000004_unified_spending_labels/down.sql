@@ -1,0 +1,12 @@
+DROP TRIGGER IF EXISTS spending_activity_events_sync_label_delete;
+DROP TRIGGER IF EXISTS spending_activity_events_sync_label_update;
+DROP TRIGGER IF EXISTS spending_activity_events_sync_label_insert;
+DROP TRIGGER IF EXISTS spending_events_sync_label_delete;
+DROP TRIGGER IF EXISTS spending_events_sync_label_update;
+DROP TRIGGER IF EXISTS spending_events_sync_label_insert;
+DROP INDEX IF EXISTS idx_spending_activity_labels_label;
+DROP INDEX IF EXISTS idx_spending_activity_labels_activity;
+DROP TABLE IF EXISTS spending_activity_labels;
+DROP INDEX IF EXISTS idx_spending_labels_dates;
+DROP INDEX IF EXISTS idx_spending_labels_source;
+DROP TABLE IF EXISTS spending_labels;

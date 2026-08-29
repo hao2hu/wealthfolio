@@ -757,7 +757,11 @@ impl NewAsset {
             kind: AssetKind::Fx,
             name: Some(readable_name),
             display_code: Some(display),
-            quote_mode: QuoteMode::Market,
+            quote_mode: if provider == "MANUAL" {
+                QuoteMode::Manual
+            } else {
+                QuoteMode::Market
+            },
             quote_ccy: quote_upper,
             instrument_type: Some(InstrumentType::Fx),
             instrument_symbol: Some(base_upper),
@@ -1340,6 +1344,26 @@ pub struct EnsureAssetsResult {
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;
+
+    #[test]
+    fn manual_fx_assets_do_not_use_market_providers() {
+        let manual = NewAsset::new_fx_asset("POINT", "CAD", "MANUAL");
+        assert_eq!(manual.quote_mode, QuoteMode::Manual);
+        assert_eq!(
+            manual.provider_config,
+            Some(serde_json::json!({ "preferred_provider": "MANUAL" }))
+        );
+
+        let market = NewAsset::new_fx_asset("CNY", "CAD", "YAHOO");
+        assert_eq!(market.quote_mode, QuoteMode::Market);
+        assert_eq!(
+            market
+                .provider_config
+                .as_ref()
+                .and_then(|config| config["preferred_provider"].as_str()),
+            Some("YAHOO")
+        );
+    }
 
     #[test]
     fn test_build_asset_metadata_tbill_isin() {

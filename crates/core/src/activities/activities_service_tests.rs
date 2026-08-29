@@ -1635,8 +1635,8 @@ mod tests {
                     fx_rate: new_activity.fx_rate,
                     notes: new_activity.notes,
                     metadata,
-                    source_system: None,
-                    source_record_id: None,
+                    source_system: new_activity.source_system,
+                    source_record_id: new_activity.source_record_id,
                     source_group_id: new_activity.source_group_id,
                     idempotency_key: new_activity.idempotency_key,
                     import_run_id: new_activity.import_run_id,
@@ -4638,6 +4638,55 @@ mod tests {
         assert!(err
             .to_string()
             .contains("BUY activities are not supported for credit card accounts"));
+    }
+
+    #[tokio::test]
+    async fn credit_card_accounts_accept_outgoing_cash_transfers() {
+        let account_service = Arc::new(MockAccountService::new());
+        let asset_service = Arc::new(MockAssetService::new());
+        let fx_service = Arc::new(MockFxService::new());
+        let activity_repository = Arc::new(MockActivityRepository::new());
+
+        let mut account = create_test_account("card-1", "USD");
+        account.account_type = "CREDIT_CARD".to_string();
+        account_service.add_account(account);
+
+        let activity_service = ActivityService::new(
+            activity_repository,
+            account_service,
+            asset_service,
+            fx_service,
+            Arc::new(MockQuoteService),
+        );
+
+        let result = activity_service
+            .create_activity(NewActivity {
+                id: Some("activity-1".to_string()),
+                account_id: "card-1".to_string(),
+                asset: None,
+                activity_type: "TRANSFER_OUT".to_string(),
+                subtype: None,
+                activity_date: "2024-01-15".to_string(),
+                quantity: None,
+                unit_price: None,
+                currency: "USD".to_string(),
+                fee: Some(dec!(0)),
+                tax: None,
+                amount: Some(dec!(100)),
+                status: None,
+                notes: None,
+                fx_rate: None,
+                metadata: None,
+                needs_review: None,
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
+                idempotency_key: None,
+                import_run_id: None,
+            })
+            .await;
+
+        assert!(result.is_ok());
     }
 
     /// Cash-only create for the mixed-account bulk tests below. `currency` is
@@ -7759,6 +7808,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -7835,6 +7887,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -7910,6 +7965,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -7976,6 +8034,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8049,6 +8110,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8122,6 +8186,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8205,6 +8272,9 @@ mod tests {
                 subtype: None,
                 asset_id: None,
                 isin: None,
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
                 force_import: false,
                 is_external: None,
             }])
@@ -8305,6 +8375,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8401,6 +8474,9 @@ mod tests {
                 subtype: None,
                 asset_id: None,
                 isin: Some("ca82509l1076".to_string()),
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
                 force_import: false,
                 is_external: None,
             },
@@ -8436,6 +8512,9 @@ mod tests {
                 subtype: None,
                 asset_id: None,
                 isin: Some("CA82509L1077".to_string()),
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
                 force_import: false,
                 is_external: None,
             },
@@ -8519,6 +8598,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8589,6 +8671,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8837,6 +8922,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8911,6 +8999,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -8978,6 +9069,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9052,6 +9146,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9123,6 +9220,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9191,6 +9291,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9265,6 +9368,9 @@ mod tests {
             provider_symbol: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9347,6 +9453,9 @@ mod tests {
             provider_symbol: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9419,6 +9528,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9487,6 +9599,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9561,6 +9676,9 @@ mod tests {
             subtype: Some("DRIP".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9631,6 +9749,9 @@ mod tests {
             subtype: Some("DIVIDEND_IN_KIND".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9701,6 +9822,9 @@ mod tests {
             subtype: Some("STAKING_REWARD".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9771,6 +9895,9 @@ mod tests {
             subtype: Some("STAKING_REWARD".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9838,6 +9965,9 @@ mod tests {
             subtype: Some("BUY_TO_OPEN".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9906,6 +10036,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -9976,6 +10109,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10055,6 +10191,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10130,6 +10269,9 @@ mod tests {
                     subtype: None,
                     asset_id: None,
                     isin: None,
+                    source_system: None,
+                    source_record_id: None,
+                    source_group_id: None,
                     force_import: false,
                     is_external: None,
                 },
@@ -10165,6 +10307,9 @@ mod tests {
                     subtype: None,
                     asset_id: None,
                     isin: None,
+                    source_system: None,
+                    source_record_id: None,
+                    source_group_id: None,
                     force_import: false,
                     is_external: None,
                 },
@@ -10681,6 +10826,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10764,6 +10912,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10839,6 +10990,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10910,6 +11064,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -10989,6 +11146,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -11025,6 +11185,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -11132,6 +11295,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -11168,6 +11334,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -11254,6 +11423,9 @@ mod tests {
             subtype: Some("FXEXCHANGE".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(false),
         };
@@ -11290,6 +11462,9 @@ mod tests {
             subtype: Some("FXEXCHANGE".to_string()),
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(false),
         };
@@ -11412,6 +11587,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(false),
         };
@@ -11545,6 +11723,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -11581,6 +11762,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: Some(true),
         };
@@ -12550,6 +12734,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -12625,6 +12812,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -12764,6 +12954,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: true,
             is_external: None,
         };
@@ -12856,6 +13049,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -12866,6 +13062,9 @@ mod tests {
                 base.clone(),
                 ActivityImport {
                     line_number: Some(2),
+                    source_system: None,
+                    source_record_id: None,
+                    source_group_id: None,
                     force_import: true,
                     is_external: None,
                     ..base
@@ -12954,6 +13153,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: true, // flag set but no duplicate exists
             is_external: None,
         };
@@ -13333,6 +13535,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -13402,6 +13607,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -13471,6 +13679,9 @@ mod tests {
                 subtype: None,
                 asset_id: None,
                 isin: None,
+                source_system: None,
+                source_record_id: None,
+                source_group_id: None,
                 force_import: false,
                 is_external: None,
             };
@@ -13552,6 +13763,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -13634,6 +13848,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -13704,6 +13921,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -13783,6 +14003,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         };
@@ -14312,6 +14535,9 @@ mod tests {
             subtype: None,
             asset_id: None,
             isin: None,
+            source_system: None,
+            source_record_id: None,
+            source_group_id: None,
             force_import: false,
             is_external: None,
         }
@@ -14338,6 +14564,110 @@ mod tests {
             Arc::new(MockQuoteService),
         );
         (service, activity_repository, account)
+    }
+
+    #[tokio::test]
+    async fn import_preserves_explicit_source_identity_and_transfer_pair() {
+        let account_service = Arc::new(MockAccountService::new());
+        account_service.add_account(create_test_account("source-account", "CAD"));
+        account_service.add_account(create_test_account("destination-account", "CAD"));
+        let activity_repository = Arc::new(MockActivityRepository::new());
+        let service = ActivityService::new(
+            activity_repository.clone(),
+            account_service,
+            Arc::new(MockAssetService::new()),
+            Arc::new(MockFxService::new()),
+            Arc::new(MockQuoteService),
+        );
+
+        let mut transfer_out = qa_import_row("source-account", "TRANSFER_OUT", "CAD");
+        transfer_out.amount = Some(dec!(50));
+        transfer_out.source_system = Some("MOZE".to_string());
+        transfer_out.source_record_id = Some("record-out".to_string());
+        transfer_out.source_group_id = Some("transfer-1".to_string());
+        let mut transfer_in = qa_import_row("destination-account", "TRANSFER_IN", "CAD");
+        transfer_in.amount = Some(dec!(50));
+        transfer_in.source_system = Some("MOZE".to_string());
+        transfer_in.source_record_id = Some("record-in".to_string());
+        transfer_in.source_group_id = Some("transfer-1".to_string());
+
+        let first_leg = service
+            .import_activities(vec![transfer_out.clone()])
+            .await
+            .expect("first account-scoped transfer leg should import");
+        assert_eq!(first_leg.summary.imported, 1);
+        let second_leg = service
+            .import_activities(vec![transfer_in.clone()])
+            .await
+            .expect("second account-scoped transfer leg should import");
+        assert_eq!(second_leg.summary.imported, 1);
+        let stored = activity_repository.get_activities().unwrap();
+        assert_eq!(stored.len(), 2);
+        assert!(stored.iter().all(|activity| {
+            activity.source_system.as_deref() == Some("CSV:MOZE")
+                && activity.source_group_id.as_deref() == Some("csv:moze:transfer-1")
+        }));
+        assert!(stored
+            .iter()
+            .any(|activity| activity.source_record_id.as_deref() == Some("record-out")));
+        assert!(stored
+            .iter()
+            .any(|activity| activity.source_record_id.as_deref() == Some("record-in")));
+
+        // Mutable economics do not defeat stable source identity on retry.
+        transfer_out.amount = Some(dec!(55));
+        transfer_out.date = "2024-02-02".to_string();
+        transfer_in.amount = Some(dec!(55));
+        transfer_in.date = "2024-02-02".to_string();
+        let retry_out = service
+            .import_activities(vec![transfer_out])
+            .await
+            .expect("outgoing retry should be reviewed as duplicate");
+        let retry_in = service
+            .import_activities(vec![transfer_in])
+            .await
+            .expect("incoming retry should be reviewed as duplicate");
+        assert_eq!(retry_out.summary.imported, 0);
+        assert_eq!(retry_out.summary.duplicates, 1);
+        assert_eq!(retry_in.summary.imported, 0);
+        assert_eq!(retry_in.summary.duplicates, 1);
+        assert_eq!(activity_repository.get_activities().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn import_rejects_transfer_group_used_by_a_non_transfer() {
+        let (service, _, _) = qa_import_service("CAD", vec![]);
+        let mut expense = qa_import_row("qa-acc", "WITHDRAWAL", "CAD");
+        expense.amount = Some(dec!(10));
+        expense.source_group_id = Some("not-a-transfer".to_string());
+
+        let checked = service
+            .check_activities_import(vec![expense])
+            .await
+            .expect("validation should return row errors");
+        assert!(checked[0]
+            .errors
+            .as_ref()
+            .is_some_and(|errors| errors.contains_key("sourceGroupId")));
+    }
+
+    #[tokio::test]
+    async fn import_rejects_two_same_direction_transfer_group_legs() {
+        let (service, _, _) = qa_import_service("CAD", vec![]);
+        let mut first = qa_import_row("qa-acc", "TRANSFER_OUT", "CAD");
+        first.amount = Some(dec!(10));
+        first.source_group_id = Some("invalid-pair".to_string());
+        let mut second = first.clone();
+        second.source_record_id = Some("second-leg".to_string());
+
+        let checked = service
+            .check_activities_import(vec![first, second])
+            .await
+            .expect("validation should return row errors");
+        assert!(checked.iter().all(|activity| activity
+            .errors
+            .as_ref()
+            .is_some_and(|errors| errors.contains_key("sourceGroupId"))));
     }
 
     /// The trade-total policy table (module docs in activities_service.rs),

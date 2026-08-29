@@ -61,6 +61,7 @@ const CASH_ACTIVITY_TYPES = [
 const CREDIT_CARD_ACTIVITY_TYPES = [
   ActivityType.WITHDRAWAL,
   ActivityType.TRANSFER_IN,
+  ActivityType.TRANSFER_OUT,
   ActivityType.CREDIT,
   ActivityType.FEE,
   ActivityType.INTEREST,
@@ -79,6 +80,9 @@ const TRANSACTION_MAPPING_FIELDS = [
   ImportFormat.COMMENT,
   ImportFormat.FX_RATE,
   ImportFormat.SUBTYPE,
+  ImportFormat.SOURCE_SYSTEM,
+  ImportFormat.SOURCE_RECORD_ID,
+  ImportFormat.TRANSFER_GROUP_ID,
 ] as const;
 
 const INVESTMENT_REVIEW_COLUMNS = [

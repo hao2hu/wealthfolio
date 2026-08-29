@@ -1028,6 +1028,19 @@ pub struct ActivityImport {
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_external: Option<bool>,
+    /// Optional namespace supplied by a CSV producer. Stored as `CSV:<NAMESPACE>`
+    /// so CSV imports cannot impersonate direct provider synchronization.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_system: Option<String>,
+    /// Stable source-row identity within the destination account scope.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_record_id: Option<String>,
+    /// Explicit grouping key for exactly one TRANSFER_IN/TRANSFER_OUT pair.
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_group_id: Option<String>,
 }
 
 /// Model for sorting activities
@@ -1873,6 +1886,12 @@ pub struct PrepareActivitiesResult {
 
 impl From<ActivityImport> for NewActivity {
     fn from(import: ActivityImport) -> Self {
+        let source_system = normalize_csv_source_system(import.source_system.as_deref());
+        let source_record_id = normalize_optional_import_identity(import.source_record_id);
+        let source_group_id = normalize_csv_group_id(
+            source_system.as_deref().unwrap_or("CSV"),
+            import.source_group_id,
+        );
         let asset = if import.symbol.is_empty() {
             import
                 .asset_id
@@ -1942,11 +1961,38 @@ impl From<ActivityImport> for NewActivity {
             fx_rate: import.fx_rate,
             metadata,
             needs_review: None,
-            source_system: Some("CSV".to_string()),
-            source_record_id: None,
-            source_group_id: None,
+            source_system: Some(source_system.unwrap_or_else(|| "CSV".to_string())),
+            source_record_id,
+            source_group_id,
             idempotency_key: None,
             import_run_id: None,
         }
     }
+}
+
+pub(super) fn normalize_optional_import_identity(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub(super) fn normalize_csv_source_system(value: Option<&str>) -> Option<String> {
+    let namespace = value.map(str::trim).filter(|value| !value.is_empty())?;
+    if namespace.eq_ignore_ascii_case("CSV") {
+        return Some("CSV".to_string());
+    }
+    if namespace.to_ascii_uppercase().starts_with("CSV:") {
+        return Some(namespace.to_ascii_uppercase());
+    }
+    Some(format!("CSV:{}", namespace.to_ascii_uppercase()))
+}
+
+pub(super) fn normalize_csv_group_id(source_system: &str, value: Option<String>) -> Option<String> {
+    normalize_optional_import_identity(value).map(|group_id| {
+        if group_id.to_ascii_lowercase().starts_with("csv:") {
+            group_id
+        } else {
+            format!("{}:{}", source_system.to_ascii_lowercase(), group_id)
+        }
+    })
 }

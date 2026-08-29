@@ -16,6 +16,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rig::tool::ToolDyn;
 use rust_decimal::Decimal;
 use std::sync::Arc;
+use wealthfolio_agent_tools::tools::DraftSpendingSchedule;
 use wealthfolio_agent_tools::AgentTool;
 use wealthfolio_ai::env::test_env::{
     MockAccountService, MockAssetService, MockCashActivityService, MockEnvironment,
@@ -195,6 +196,24 @@ output_test_dyn!(output_get_income, GetIncome, { "period": "ALL" });
 output_test_dyn!(output_get_income_default, GetIncome, {});
 output_test_dyn!(output_get_goals, GetGoals, {});
 output_test_dyn!(output_get_health_status, GetHealthStatus, {});
+output_test_dyn!(
+    output_draft_spending_schedule,
+    DraftSpendingSchedule,
+    {
+        "name": "Monthly rent",
+        "frequency": "monthly",
+        "startDate": "2026-09-01",
+        "timezone": "America/Vancouver",
+        "labelIds": ["housing"],
+        "activities": [{
+            "account": "acc-2",
+            "activityType": "WITHDRAWAL",
+            "amount": "1250.2500",
+            "currency": "EUR",
+            "notes": "Representative fixture"
+        }]
+    }
+);
 output_test_dyn!(output_list_asset_taxonomies, ListAssetTaxonomies, {});
 output_test_dyn!(
     output_get_asset_taxonomy_assignments,
@@ -587,10 +606,12 @@ fn fixture_cash_activity(
             updated_at: now,
         },
         cash_flow_bucket: CashFlowBucket::Spending,
+        cash_flow_kind: wealthfolio_spending::cash_activities::CashFlowKind::Expense,
         assignments,
         splits: Vec::new(),
         event_id: None,
         transfer_link_status: None,
+        spending_record: None,
     }
 }
 

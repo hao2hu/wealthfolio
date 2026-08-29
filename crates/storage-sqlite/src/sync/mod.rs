@@ -54,7 +54,7 @@ pub fn should_sync_outbox_for_activity(
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_uppercase());
     if let Some(source) = normalized_source {
-        return matches!(source.as_str(), "MANUAL" | "CSV");
+        return is_user_import_source_system(&source);
     }
 
     import_run_id.is_none_or(|value| value.trim().is_empty())
@@ -64,9 +64,12 @@ pub fn should_sync_outbox_for_activity(
 /// Import runs sync only user-authored CSV/manual imports. Broker run history
 /// and cursors are local state; each device refreshes them from broker APIs.
 pub fn should_sync_outbox_for_import_run(run_type: &str, source_system: &str) -> bool {
-    run_type.eq_ignore_ascii_case("IMPORT")
-        && (source_system.eq_ignore_ascii_case("CSV")
-            || source_system.eq_ignore_ascii_case("MANUAL"))
+    run_type.eq_ignore_ascii_case("IMPORT") && is_user_import_source_system(source_system)
+}
+
+pub(crate) fn is_user_import_source_system(source_system: &str) -> bool {
+    let source = source_system.trim().to_ascii_uppercase();
+    source == "MANUAL" || source == "CSV" || source.starts_with("CSV:")
 }
 
 pub fn should_sync_outbox_for_snapshot_source(source: SnapshotSource) -> bool {
@@ -139,6 +142,12 @@ mod tests {
             None,
             None
         ));
+        assert!(should_sync_outbox_for_activity(
+            Some("CSV:MOZE"),
+            false,
+            Some("run-1"),
+            Some("record-1")
+        ));
         assert!(should_sync_outbox_for_activity(None, false, None, None));
         assert!(!should_sync_outbox_for_activity(
             Some("SNAPTRADE"),
@@ -186,6 +195,7 @@ mod tests {
     fn import_run_outbox_rules_only_sync_user_authored_imports() {
         assert!(should_sync_outbox_for_import_run("IMPORT", "csv"));
         assert!(should_sync_outbox_for_import_run("IMPORT", "CSV"));
+        assert!(should_sync_outbox_for_import_run("IMPORT", "CSV:MOZE"));
         assert!(should_sync_outbox_for_import_run("IMPORT", "manual"));
         assert!(should_sync_outbox_for_import_run("IMPORT", "MANUAL"));
         assert!(!should_sync_outbox_for_import_run("SYNC", "snaptrade"));

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { CashActivity } from "../types/cash-activity";
-import { getTransferLinkStatus, isTransferCashActivity, toRowVM } from "./transactions-helpers";
+import {
+  getTransferLinkStatus,
+  isTransferCashActivity,
+  toRecordRows,
+  toRowVM,
+} from "./transactions-helpers";
 
 function cashActivity(overrides: Partial<CashActivity>): CashActivity {
   return {
@@ -100,5 +105,34 @@ describe("spending transaction helpers", () => {
 
     expect(row.category).toBeNull();
     expect(row.splitCount).toBe(2);
+  });
+
+  it("renders a composite spending record as one row with all loaded activities", () => {
+    const record = {
+      id: "record-1",
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      reviewState: "confirmed" as const,
+      activityRole: "transfer_out" as const,
+      activityCount: 2,
+    };
+    const outgoing = cashActivity({
+      id: "outgoing",
+      accountId: "checking",
+      spendingRecord: record,
+    });
+    const incoming = cashActivity({
+      id: "incoming",
+      accountId: "savings",
+      spendingRecord: { ...record, activityRole: "transfer_in" },
+    });
+
+    const rows = toRecordRows([outgoing, incoming], new Map());
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].activityIds).toEqual(["outgoing", "incoming"]);
+    expect(rows[0].activities.map((activity) => activity.accountId)).toEqual([
+      "checking",
+      "savings",
+    ]);
   });
 });

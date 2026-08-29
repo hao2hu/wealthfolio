@@ -1,3 +1,12 @@
+export interface ConversionCoverage {
+  reportingUnit: string;
+  includedActivityCount: number;
+  excludedActivityCount: number;
+  missingConversions: string[];
+  excludedNativeTotals: Record<string, number>;
+  coverageRatio: number;
+}
+
 export interface PeriodSummary {
   income: number;
   outflow: number;
@@ -5,6 +14,7 @@ export interface PeriodSummary {
   saved: number;
   net: number;
   count: number;
+  conversionCoverage?: ConversionCoverage;
 }
 
 export interface CategoryBreakdownRow {

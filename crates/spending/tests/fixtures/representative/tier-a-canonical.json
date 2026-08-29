@@ -1,0 +1,110 @@
+{
+  "id": "tier-a-canonical",
+  "timezone": "America/Vancouver",
+  "reportingUnit": "CAD",
+  "accounts": [
+    {"id":"acct-cash-cad","name":"Sample Chequing","kind":"cash","unit":"CAD","archived":false},
+    {"id":"acct-cash-usd","name":"Sample USD Cash","kind":"cash","unit":"USD","archived":false},
+    {"id":"acct-card","name":"Sample Card","kind":"credit_card","unit":"CAD","archived":false},
+    {"id":"acct-broker","name":"Sample Brokerage","kind":"brokerage","unit":"CAD","archived":false},
+    {"id":"acct-points","name":"Sample Rewards","kind":"cash","unit":"POINT","archived":false},
+    {"id":"acct-archived","name":"Archived Sample Cash","kind":"cash","unit":"CAD","archived":true}
+  ],
+  "units": [
+    {"code":"CAD","kind":"fiat","decimalPlaces":2,"includeInNetWorth":true},
+    {"code":"USD","kind":"fiat","decimalPlaces":2,"includeInNetWorth":true},
+    {"code":"POINT","kind":"reward","decimalPlaces":0,"includeInNetWorth":false}
+  ],
+  "rates": [
+    {"from":"USD","to":"CAD","rate":"1.3500","effectiveAt":"2026-01-15T12:00:00Z","source":"manual"}
+  ],
+  "labels": [
+    {"id":"label-daily","name":"Daily","startsOn":null,"endsOn":null,"archived":false},
+    {"id":"label-sample-trip","name":"Sample Trip","startsOn":"2026-02-10","endsOn":"2026-02-15","archived":false},
+    {"id":"label-old-project","name":"Old Sample Project","startsOn":null,"endsOn":null,"archived":true}
+  ],
+  "records": [
+    {"id":"record-opening","activities":["activity-opening"]},
+    {"id":"record-grocery","activities":["activity-grocery"]},
+    {"id":"record-income","activities":["activity-income"]},
+    {"id":"record-card-purchase","activities":["activity-card-purchase"]},
+    {"id":"record-card-payment","activities":["activity-card-payment-out","activity-card-payment-in"]},
+    {"id":"record-transfer","activities":["activity-transfer-out","activity-transfer-in"]},
+    {"id":"record-broker-transfer","activities":["activity-broker-out","activity-broker-in"]},
+    {"id":"record-fx-transfer","activities":["activity-fx-out","activity-fx-in"]},
+    {"id":"record-composite-order","activities":["activity-order-payment","activity-order-fee","activity-order-discount"]},
+    {"id":"record-reward","activities":["activity-points"]},
+    {"id":"record-refund","activities":["activity-refund"]},
+    {"id":"record-receivable","activities":["activity-receivable"]},
+    {"id":"record-repayment","activities":["activity-repayment"]},
+    {"id":"record-adjustment","activities":["activity-adjustment"]},
+    {"id":"record-prepaid-flight","activities":["activity-prepaid-flight"]},
+    {"id":"record-pending","activities":["activity-pending"]},
+    {"id":"record-void","activities":["activity-void"]},
+    {"id":"record-review","activities":["activity-review"]},
+    {"id":"record-equal-a","activities":["activity-equal-a"]},
+    {"id":"record-equal-b","activities":["activity-equal-b"]}
+  ],
+  "activities": [
+    {"id":"activity-opening","recordId":"record-opening","accountId":"acct-cash-cad","type":"DEPOSIT","amount":"1000.00","unit":"CAD","status":"POSTED","sourceId":"source-opening"},
+    {"id":"activity-grocery","recordId":"record-grocery","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"120.00","unit":"CAD","status":"POSTED","sourceId":"source-grocery-001","splits":[{"category":"groceries","amount":"80.00"},{"category":"household","amount":"40.00"}],"labelIds":["label-daily","label-sample-trip"]},
+    {"id":"activity-income","recordId":"record-income","accountId":"acct-cash-cad","type":"DEPOSIT","amount":"2400.00","unit":"CAD","status":"POSTED","sourceId":"source-income"},
+    {"id":"activity-card-purchase","recordId":"record-card-purchase","accountId":"acct-card","type":"BUY","amount":"75.00","unit":"CAD","status":"POSTED","sourceId":"source-card-purchase"},
+    {"id":"activity-card-payment-out","recordId":"record-card-payment","accountId":"acct-cash-cad","type":"TRANSFER_OUT","amount":"75.00","unit":"CAD","status":"POSTED","sourceId":"source-card-pay-out"},
+    {"id":"activity-card-payment-in","recordId":"record-card-payment","accountId":"acct-card","type":"TRANSFER_IN","amount":"75.00","unit":"CAD","status":"POSTED","sourceId":"source-card-pay-in"},
+    {"id":"activity-transfer-out","recordId":"record-transfer","accountId":"acct-cash-cad","type":"TRANSFER_OUT","amount":"200.00","unit":"CAD","status":"POSTED","sourceId":"source-transfer-out"},
+    {"id":"activity-transfer-in","recordId":"record-transfer","accountId":"acct-archived","type":"TRANSFER_IN","amount":"200.00","unit":"CAD","status":"POSTED","sourceId":"source-transfer-in"},
+    {"id":"activity-broker-out","recordId":"record-broker-transfer","accountId":"acct-cash-cad","type":"TRANSFER_OUT","amount":"300.00","unit":"CAD","status":"POSTED","sourceId":"source-broker-out"},
+    {"id":"activity-broker-in","recordId":"record-broker-transfer","accountId":"acct-broker","type":"TRANSFER_IN","amount":"300.00","unit":"CAD","status":"POSTED","sourceId":"source-broker-in"},
+    {"id":"activity-fx-out","recordId":"record-fx-transfer","accountId":"acct-cash-usd","type":"TRANSFER_OUT","amount":"100.00","unit":"USD","status":"POSTED","sourceId":"source-fx-out"},
+    {"id":"activity-fx-in","recordId":"record-fx-transfer","accountId":"acct-cash-cad","type":"TRANSFER_IN","amount":"135.00","unit":"CAD","status":"POSTED","sourceId":"source-fx-in"},
+    {"id":"activity-order-payment","recordId":"record-composite-order","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"50.00","unit":"CAD","status":"POSTED","sourceId":"source-order-pay","labelIds":["label-sample-trip"]},
+    {"id":"activity-order-fee","recordId":"record-composite-order","accountId":"acct-cash-cad","type":"FEE","amount":"3.00","unit":"CAD","status":"POSTED","sourceId":"source-order-fee"},
+    {"id":"activity-order-discount","recordId":"record-composite-order","accountId":"acct-cash-cad","type":"CREDIT","amount":"5.00","unit":"CAD","status":"POSTED","sourceId":"source-order-discount"},
+    {"id":"activity-points","recordId":"record-reward","accountId":"acct-points","type":"DEPOSIT","amount":"500","unit":"POINT","status":"POSTED","sourceId":"source-points"},
+    {"id":"activity-refund","recordId":"record-refund","accountId":"acct-cash-cad","type":"CREDIT","amount":"30.00","unit":"CAD","status":"POSTED","sourceId":"source-refund"},
+    {"id":"activity-receivable","recordId":"record-receivable","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"60.00","unit":"CAD","status":"POSTED","sourceId":"source-receivable"},
+    {"id":"activity-repayment","recordId":"record-repayment","accountId":"acct-cash-cad","type":"CREDIT","amount":"60.00","unit":"CAD","status":"POSTED","sourceId":"source-repayment"},
+    {"id":"activity-adjustment","recordId":"record-adjustment","accountId":"acct-cash-cad","type":"ADJUSTMENT","amount":"10.00","unit":"CAD","status":"POSTED","sourceId":"source-adjustment"},
+    {"id":"activity-prepaid-flight","recordId":"record-prepaid-flight","accountId":"acct-card","type":"BUY","amount":"450.00","unit":"CAD","status":"POSTED","sourceId":"source-flight","occurredAt":"2026-01-05T12:00:00Z","labelIds":["label-sample-trip"]},
+    {"id":"activity-pending","recordId":"record-pending","accountId":"acct-card","type":"BUY","amount":"22.00","unit":"CAD","status":"PENDING","sourceId":"source-pending"},
+    {"id":"activity-void","recordId":"record-void","accountId":"acct-card","type":"BUY","amount":"18.00","unit":"CAD","status":"VOID","sourceId":"source-void"},
+    {"id":"activity-review","recordId":"record-review","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"9.00","unit":"CAD","status":"POSTED","sourceId":"source-review","needsReview":true},
+    {"id":"activity-equal-a","recordId":"record-equal-a","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"12.34","unit":"CAD","status":"POSTED","sourceId":"source-equal-a"},
+    {"id":"activity-equal-b","recordId":"record-equal-b","accountId":"acct-cash-cad","type":"WITHDRAWAL","amount":"12.34","unit":"CAD","status":"POSTED","sourceId":"source-equal-b"}
+  ],
+  "links": [
+    {"id":"link-refund-grocery","from":"record-refund","to":"record-grocery","type":"refund_of"},
+    {"id":"link-repayment-receivable","from":"record-repayment","to":"record-receivable","type":"repayment_of"}
+  ],
+  "schedules": [
+    {"id":"schedule-monthly","frequency":"monthly","amount":"100.00","skipped":["2026-03-01"],"terminatedOn":null},
+    {"id":"schedule-weekly","frequency":"weekly","amount":"25.00","skipped":[],"terminatedOn":"2026-04-30"},
+    {"id":"schedule-month-end","frequency":"month_end","amount":"40.00","skipped":[],"terminatedOn":null},
+    {"id":"schedule-successor","frequency":"monthly","amount":"110.00","predecessorId":"schedule-monthly","startsOn":"2026-05-01","skipped":[],"terminatedOn":null}
+  ],
+  "expected": {
+    "recordCount": 20,
+    "activityCount": 26,
+    "linkedTransferRecordCount": 4,
+    "missingConversions": ["POINT"],
+    "duplicateSourceCreates": 1,
+    "economicallyEqualDistinctCreates": 2,
+    "splitTotals": {"activity-grocery":"120.00"},
+    "postedNativeBalances": {
+      "acct-cash-cad":"2798.32",
+      "acct-cash-usd":"-100.00",
+      "acct-card":"-450.00",
+      "acct-broker":"300.00",
+      "acct-points":"500",
+      "acct-archived":"200.00"
+    },
+    "reportFacts": {
+      "grossSpendCad":"731.68",
+      "refundsCad":"35.00",
+      "netSpendCad":"696.68",
+      "incomeCad":"2400.00",
+      "savingCad":"300.00"
+    }
+  }
+}

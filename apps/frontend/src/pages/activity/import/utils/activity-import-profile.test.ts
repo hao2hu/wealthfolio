@@ -42,7 +42,7 @@ describe("activity import profiles", () => {
     expect(activityTypeAllowedForImportProfile(ActivityType.WITHDRAWAL, profile)).toBe(true);
     expect(activityTypeAllowedForImportProfile(ActivityType.TRANSFER_IN, profile)).toBe(true);
     expect(activityTypeAllowedForImportProfile(ActivityType.BUY, profile)).toBe(false);
-    expect(activityTypeAllowedForImportProfile(ActivityType.TRANSFER_OUT, profile)).toBe(false);
+    expect(activityTypeAllowedForImportProfile(ActivityType.TRANSFER_OUT, profile)).toBe(true);
   });
 
   it("uses credit-card labels for credit card transaction imports", () => {

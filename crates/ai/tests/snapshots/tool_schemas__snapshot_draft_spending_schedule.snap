@@ -1,0 +1,99 @@
+---
+source: crates/ai/tests/tool_schemas.rs
+expression: snapshot
+---
+{
+  "name": "draft_spending_schedule",
+  "parameters": {
+    "additionalProperties": false,
+    "properties": {
+      "activities": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "activityType": {
+              "enum": [
+                "WITHDRAWAL",
+                "DEPOSIT",
+                "CREDIT",
+                "FEE",
+                "TAX",
+                "TRANSFER_OUT",
+                "TRANSFER_IN"
+              ],
+              "type": "string"
+            },
+            "amount": {
+              "type": "string"
+            },
+            "currency": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "subtype": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "account",
+            "activityType",
+            "amount"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "endDate": {
+        "format": "date",
+        "type": "string"
+      },
+      "frequency": {
+        "enum": [
+          "daily",
+          "weekly",
+          "monthly",
+          "yearly"
+        ],
+        "type": "string"
+      },
+      "interval": {
+        "default": 1,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "labelIds": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "startDate": {
+        "format": "date",
+        "type": "string"
+      },
+      "timezone": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "frequency",
+      "startDate",
+      "activities"
+    ],
+    "type": "object"
+  }
+}

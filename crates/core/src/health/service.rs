@@ -270,11 +270,23 @@ impl HealthService {
         snapshot_service: Arc<dyn SnapshotServiceTrait>,
         activity_service: Arc<dyn ActivityServiceTrait>,
         lot_repository: Arc<dyn LotRepositoryTrait>,
+        unit_service: Arc<crate::units::UnitService>,
         configured_timezone: Option<&str>,
         client_timezone: Option<&str>,
     ) -> Result<HealthStatus> {
         // Gather holdings data from all accounts
         let accounts = account_service.get_active_non_archived_accounts()?;
+        let native_only_units: HashSet<String> = unit_service
+            .list(false)
+            .await?
+            .into_iter()
+            .filter(|unit| !unit.include_in_net_worth)
+            .map(|unit| unit.code)
+            .collect();
+        let valuation_accounts: Vec<_> = accounts
+            .iter()
+            .filter(|account| !native_only_units.contains(&account.currency))
+            .collect();
 
         // Use a map to consolidate holdings by asset_id (same asset in multiple accounts)
         let mut holdings_map: HashMap<String, AssetHoldingInfo> = HashMap::new();
@@ -283,7 +295,7 @@ impl HealthService {
         // Track FX pairs needed: (from_currency, to_currency) → affected market value
         let mut fx_pair_mv: HashMap<(String, String), f64> = HashMap::new();
 
-        for account in &accounts {
+        for account in &valuation_accounts {
             let holdings = holdings_service
                 .get_holdings(&account.id, base_currency)
                 .await?;
@@ -441,8 +453,11 @@ impl HealthService {
 
         // Detect accounts with negative portfolio balance in their history.
         // Exclude cash and credit-card accounts; card debt is an expected liability.
-        let all_account_ids: Vec<String> = accounts.iter().map(|a| a.id.clone()).collect();
-        let account_ids: Vec<String> = accounts
+        let all_account_ids: Vec<String> = valuation_accounts
+            .iter()
+            .map(|account| account.id.clone())
+            .collect();
+        let account_ids: Vec<String> = valuation_accounts
             .iter()
             .filter(|a| {
                 a.account_type != account_types::CASH && !is_liability_account_type(&a.account_type)
@@ -496,7 +511,7 @@ impl HealthService {
             .collect();
 
         // Check CASH accounts separately — negative balance may be a normal overdraft (INFO only)
-        let cash_account_ids: Vec<String> = accounts
+        let cash_account_ids: Vec<String> = valuation_accounts
             .iter()
             .filter(|a| a.account_type == account_types::CASH)
             .map(|a| a.id.clone())
@@ -1975,6 +1990,7 @@ impl HealthServiceTrait for HealthService {
         snapshot_service: Arc<dyn SnapshotServiceTrait>,
         activity_service: Arc<dyn ActivityServiceTrait>,
         lot_repository: Arc<dyn LotRepositoryTrait>,
+        unit_service: Arc<crate::units::UnitService>,
         configured_timezone: Option<&str>,
         client_timezone: Option<&str>,
     ) -> Result<HealthStatus> {
@@ -1990,6 +2006,7 @@ impl HealthServiceTrait for HealthService {
             snapshot_service,
             activity_service,
             lot_repository,
+            unit_service,
             configured_timezone,
             client_timezone,
         )

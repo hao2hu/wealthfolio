@@ -138,7 +138,8 @@ struct PortfolioAccountForeignKeyContext {
 }
 
 const USER_SYNCABLE_ACTIVITIES_FILTER_SQL: &str = "\
-    UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV') \
+    (UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV') \
+        OR UPPER(COALESCE(source_system, '')) LIKE 'CSV:%') \
     OR ((source_system IS NULL OR TRIM(source_system) = '') \
         AND (import_run_id IS NULL OR TRIM(import_run_id) = '') \
         AND (source_record_id IS NULL OR TRIM(source_record_id) = ''))";
@@ -146,7 +147,8 @@ const USER_SYNCABLE_ACTIVITIES_FILTER_SQL: &str = "\
 const ROWS_WITH_USER_SYNCABLE_ACTIVITY_FILTER_SQL: &str = "\
     activity_id IN (
         SELECT id FROM activities
-        WHERE UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV')
+        WHERE (UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV')
+               OR UPPER(COALESCE(source_system, '')) LIKE 'CSV:%')
            OR ((source_system IS NULL OR TRIM(source_system) = '')
                AND (import_run_id IS NULL OR TRIM(import_run_id) = '')
                AND (source_record_id IS NULL OR TRIM(source_record_id) = ''))
@@ -170,6 +172,8 @@ enum SyncRowFilter {
     OverwriteRiskAccounts,
     ValidPortfolioAccounts,
     RowsWithUserSyncableActivity,
+    SpendingRecordsWithUserSyncableActivity,
+    SpendingRecordLinksWithExistingRecords,
 }
 
 impl SyncRowFilter {
@@ -187,7 +191,7 @@ impl SyncRowFilter {
             }
             Self::ManualQuotes => "source = 'MANUAL'",
             Self::UserImportRuns => {
-                "UPPER(run_type) = 'IMPORT' AND UPPER(source_system) IN ('CSV', 'MANUAL')"
+                "UPPER(run_type) = 'IMPORT' AND (UPPER(source_system) IN ('CSV', 'MANUAL') OR UPPER(source_system) LIKE 'CSV:%')"
             }
             Self::UserSyncableActivities => USER_SYNCABLE_ACTIVITIES_FILTER_SQL,
             Self::SpendingSettings => "setting_key IN ('spending.enabled', 'spending.account_ids')",
@@ -240,6 +244,46 @@ impl SyncRowFilter {
                 "account_id IN (SELECT id FROM accounts) AND portfolio_id IN (SELECT id FROM portfolios)"
             }
             Self::RowsWithUserSyncableActivity => ROWS_WITH_USER_SYNCABLE_ACTIVITY_FILTER_SQL,
+            Self::SpendingRecordsWithUserSyncableActivity => {
+                "id IN (
+                    SELECT membership.record_id
+                    FROM spending_record_activities AS membership
+                    WHERE membership.activity_id IN (
+                        SELECT id FROM activities
+                        WHERE (UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV')
+                           OR UPPER(COALESCE(source_system, '')) LIKE 'CSV:%')
+                           OR ((source_system IS NULL OR TRIM(source_system) = '')
+                               AND (import_run_id IS NULL OR TRIM(import_run_id) = '')
+                               AND (source_record_id IS NULL OR TRIM(source_record_id) = ''))
+                    )
+                )"
+            }
+            Self::SpendingRecordLinksWithExistingRecords => {
+                "from_record_id IN (
+                    SELECT membership.record_id
+                    FROM spending_record_activities AS membership
+                    WHERE membership.activity_id IN (
+                        SELECT id FROM activities
+                        WHERE (UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV')
+                           OR UPPER(COALESCE(source_system, '')) LIKE 'CSV:%')
+                           OR ((source_system IS NULL OR TRIM(source_system) = '')
+                               AND (import_run_id IS NULL OR TRIM(import_run_id) = '')
+                               AND (source_record_id IS NULL OR TRIM(source_record_id) = ''))
+                    )
+                )
+                AND to_record_id IN (
+                    SELECT membership.record_id
+                    FROM spending_record_activities AS membership
+                    WHERE membership.activity_id IN (
+                        SELECT id FROM activities
+                        WHERE (UPPER(COALESCE(source_system, '')) IN ('MANUAL', 'CSV')
+                           OR UPPER(COALESCE(source_system, '')) LIKE 'CSV:%')
+                           OR ((source_system IS NULL OR TRIM(source_system) = '')
+                               AND (import_run_id IS NULL OR TRIM(import_run_id) = '')
+                               AND (source_record_id IS NULL OR TRIM(source_record_id) = ''))
+                    )
+                )"
+            }
         }
     }
 }
@@ -660,6 +704,22 @@ const SYNC_TABLE_SNAPSHOT_COPY_FILTERS: &[SyncTableFilterSpec] = &[
         table: "spending_activity_events",
         filter: SyncRowFilter::RowsWithUserSyncableActivity,
     },
+    SyncTableFilterSpec {
+        table: "spending_activity_labels",
+        filter: SyncRowFilter::RowsWithUserSyncableActivity,
+    },
+    SyncTableFilterSpec {
+        table: "spending_records",
+        filter: SyncRowFilter::SpendingRecordsWithUserSyncableActivity,
+    },
+    SyncTableFilterSpec {
+        table: "spending_record_activities",
+        filter: SyncRowFilter::RowsWithUserSyncableActivity,
+    },
+    SyncTableFilterSpec {
+        table: "spending_record_links",
+        filter: SyncRowFilter::SpendingRecordLinksWithExistingRecords,
+    },
     // Only the spending module's app_settings keys participate in sync.
     SyncTableFilterSpec {
         table: "app_settings",
@@ -723,6 +783,18 @@ const SYNC_TABLE_SNAPSHOT_CLEAR_FILTERS: &[SyncTableFilterSpec] = &[
         filter: SyncRowFilter::RowsWithUserSyncableActivity,
     },
     SyncTableFilterSpec {
+        table: "spending_records",
+        filter: SyncRowFilter::SpendingRecordsWithUserSyncableActivity,
+    },
+    SyncTableFilterSpec {
+        table: "spending_record_activities",
+        filter: SyncRowFilter::RowsWithUserSyncableActivity,
+    },
+    SyncTableFilterSpec {
+        table: "spending_record_links",
+        filter: SyncRowFilter::SpendingRecordLinksWithExistingRecords,
+    },
+    SyncTableFilterSpec {
         table: "app_settings",
         filter: SyncRowFilter::SpendingSettings,
     },
@@ -752,6 +824,17 @@ fn snapshot_clear_filter_for_table(table: &str) -> Option<&'static str> {
         .iter()
         .find(|spec| spec.table == table)
         .map(|spec| spec.filter.sql())
+}
+
+fn snapshot_restore_merge_key(table: &str) -> Option<&'static str> {
+    match table {
+        // Restoring Activities runs the canonical-record lifecycle triggers before these
+        // sidecar tables are copied. Merge the snapshot's richer rows into those generated
+        // placeholders instead of failing on their deterministic keys.
+        "spending_records" => Some("id"),
+        "spending_record_activities" => Some("activity_id"),
+        _ => None,
+    }
 }
 
 fn delete_orphan_snapshot_rows(conn: &mut SqliteConnection) -> Result<()> {
@@ -966,6 +1049,17 @@ fn entity_storage_mapping(entity: &SyncEntity) -> Option<(&'static str, &'static
         SyncEntity::SpendingPresetRuleDeletion => None,
         SyncEntity::SpendingEvent => Some(("spending_events", "id")),
         SyncEntity::SpendingEventType => Some(("spending_event_types", "id")),
+        SyncEntity::SpendingRecord => Some(("spending_records", "id")),
+        SyncEntity::SpendingRecordActivity => Some(("spending_record_activities", "activity_id")),
+        SyncEntity::SpendingMerchant => Some(("spending_merchants", "id")),
+        SyncEntity::SpendingMerchantAlias => Some(("spending_merchant_aliases", "id")),
+        SyncEntity::SpendingRecordLink => Some(("spending_record_links", "id")),
+        SyncEntity::SpendingLabel => Some(("spending_labels", "id")),
+        SyncEntity::SpendingActivityLabel => Some(("spending_activity_labels", "id")),
+        SyncEntity::Unit => Some(("units", "code")),
+        SyncEntity::UnitValuation => Some(("unit_valuations", "id")),
+        SyncEntity::SpendingSchedule => Some(("spending_schedules", "id")),
+        SyncEntity::SpendingScheduleOccurrence => Some(("spending_schedule_occurrences", "id")),
         SyncEntity::BudgetGroup => Some(("budget_groups", "id")),
         SyncEntity::BudgetGroupAssignment => Some(("budget_group_assignments", "id")),
         SyncEntity::BudgetTarget => Some(("budget_targets", "id")),
@@ -3293,13 +3387,34 @@ impl AppSyncRepository {
                             .map(|column| quote_identifier(column))
                             .collect::<Vec<_>>()
                             .join(", ");
-                        let copy_sql = match snapshot_copy_filter_for_table(table) {
-                            Some(where_clause) => format!(
+                        let where_clause = snapshot_copy_filter_for_table(table).unwrap_or("1");
+                        let copy_sql = if let Some(conflict_column) =
+                            snapshot_restore_merge_key(table)
+                        {
+                            let update_sql = common_columns
+                                .iter()
+                                .filter(|column| column.as_str() != conflict_column)
+                                .map(|column| {
+                                    let column = quote_identifier(column);
+                                    format!("{column} = excluded.{column}")
+                                })
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            if update_sql.is_empty() {
+                                format!(
+                                    "INSERT INTO {table_ident} ({columns_sql}) SELECT {columns_sql} FROM {alias_ident}.{table_ident} WHERE {where_clause} ON CONFLICT ({}) DO NOTHING",
+                                    quote_identifier(conflict_column)
+                                )
+                            } else {
+                                format!(
+                                    "INSERT INTO {table_ident} ({columns_sql}) SELECT {columns_sql} FROM {alias_ident}.{table_ident} WHERE {where_clause} ON CONFLICT ({}) DO UPDATE SET {update_sql}",
+                                    quote_identifier(conflict_column)
+                                )
+                            }
+                        } else {
+                            format!(
                                 "INSERT INTO {table_ident} ({columns_sql}) SELECT {columns_sql} FROM {alias_ident}.{table_ident} WHERE {where_clause}"
-                            ),
-                            None => format!(
-                                "INSERT INTO {table_ident} ({columns_sql}) SELECT {columns_sql} FROM {alias_ident}.{table_ident}"
-                            ),
+                            )
                         };
                         // For filtered tables, only delete rows matching the filter so
                         // unfiltered rows (e.g. system taxonomies) are preserved.
@@ -3434,9 +3549,12 @@ mod tests {
     use crate::goals::GoalRepository;
     use crate::schema::{
         accounts, activities, app_settings, assets, goals, goals_allocation,
-        import_account_templates, import_templates, platforms, spending_preset_rule_deletions,
-        sync_applied_events, sync_device_config, sync_entity_metadata, sync_outbox, taxonomies,
-        taxonomy_categories,
+        import_account_templates, import_templates, platforms, spending_activity_labels,
+        spending_labels, spending_merchant_aliases, spending_merchants,
+        spending_preset_rule_deletions, spending_record_activities, spending_record_links,
+        spending_records, spending_schedule_occurrences, spending_schedules, sync_applied_events,
+        sync_device_config, sync_entity_metadata, sync_outbox, taxonomies, taxonomy_categories,
+        unit_valuations, units,
     };
     use crate::sync::broker_activity_patch::{
         broker_activity_identity, broker_activity_user_patch_entity_id,
@@ -6965,6 +7083,462 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn snapshot_round_trip_preserves_spending_schedule_and_occurrence() {
+        let (source_pool, source_writer) = setup_db();
+        let source_repo = AppSyncRepository::new(source_pool.clone(), source_writer);
+        let template = serde_json::json!({
+            "title": "Representative rent",
+            "memo": null,
+            "activities": [{
+                "accountId": "account-synthetic",
+                "activityType": "WITHDRAWAL",
+                "subtype": null,
+                "amount": "1250.25",
+                "currency": "CAD",
+                "notes": null,
+                "role": "payment",
+                "categoryAssignments": []
+            }],
+            "labelIds": ["label-synthetic"]
+        });
+        {
+            let mut conn = get_connection(&source_pool).expect("source conn");
+            diesel::sql_query(format!(
+                "INSERT INTO spending_schedules
+                 (id, name, timezone, frequency, interval_count, start_date, end_date,
+                  next_occurrence, status, template_version, template_payload, predecessor_id,
+                  source_system, source_record_id, needs_review, review_reason, created_at, updated_at)
+                 VALUES
+                 ('schedule-snapshot', 'Representative rent', 'America/Vancouver', 'monthly', 1,
+                  '2026-09-01', NULL, '2026-10-01', 'active', 1, '{}', NULL,
+                  'CSV:MOZE_TEST', 'record-recurring-definition', 1, 'Confirm timezone',
+                  '2026-08-29T12:00:00Z', '2026-08-29T12:00:00Z')",
+                escape_sqlite_str(&template.to_string())
+            ))
+            .execute(&mut conn)
+            .expect("insert source schedule");
+            diesel::sql_query(
+                "INSERT INTO spending_schedule_occurrences
+                 (id, schedule_id, scheduled_for, spending_record_id, status, template_version,
+                  created_at, updated_at)
+                 VALUES ('occurrence-snapshot', 'schedule-snapshot', '2026-09-01', NULL,
+                         'skipped', 1, '2026-08-29T12:00:01Z', '2026-08-29T12:00:01Z')",
+            )
+            .execute(&mut conn)
+            .expect("insert source occurrence");
+        }
+
+        let payload = source_repo
+            .export_snapshot_sqlite_image(vec![
+                "spending_schedule_occurrences".to_string(),
+                "spending_schedules".to_string(),
+            ])
+            .await
+            .expect("export schedule snapshot");
+        let snapshot_path = tempdir()
+            .expect("snapshot tempdir")
+            .keep()
+            .join("schedule-snapshot.db");
+        std::fs::write(&snapshot_path, payload).expect("write snapshot image");
+
+        let (target_pool, target_writer) = setup_db();
+        let target_repo = AppSyncRepository::new(target_pool.clone(), target_writer);
+        target_repo
+            .restore_snapshot_tables_from_file(
+                snapshot_path.to_string_lossy().to_string(),
+                vec![
+                    "spending_schedule_occurrences".to_string(),
+                    "spending_schedules".to_string(),
+                ],
+                91,
+                "device-schedule".to_string(),
+                Some(1),
+            )
+            .await
+            .expect("restore schedule snapshot");
+
+        let mut conn = get_connection(&target_pool).expect("target conn");
+        let stored_schedule = spending_schedules::table
+            .find("schedule-snapshot")
+            .select((
+                spending_schedules::timezone,
+                spending_schedules::template_payload,
+                spending_schedules::source_system,
+                spending_schedules::source_record_id,
+                spending_schedules::needs_review,
+            ))
+            .first::<(String, String, Option<String>, Option<String>, bool)>(&mut conn)
+            .expect("restored schedule");
+        assert_eq!(stored_schedule.0, "America/Vancouver");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&stored_schedule.1).unwrap(),
+            template
+        );
+        assert_eq!(stored_schedule.2.as_deref(), Some("CSV:MOZE_TEST"));
+        assert_eq!(
+            stored_schedule.3.as_deref(),
+            Some("record-recurring-definition")
+        );
+        assert!(stored_schedule.4);
+        let stored_occurrence = spending_schedule_occurrences::table
+            .find("occurrence-snapshot")
+            .select((
+                spending_schedule_occurrences::schedule_id,
+                spending_schedule_occurrences::scheduled_for,
+                spending_schedule_occurrences::status,
+            ))
+            .first::<(String, String, String)>(&mut conn)
+            .expect("restored occurrence");
+        assert_eq!(
+            stored_occurrence,
+            (
+                "schedule-snapshot".to_string(),
+                "2026-09-01".to_string(),
+                "skipped".to_string(),
+            )
+        );
+        assert_eq!(target_repo.get_cursor().expect("restored cursor"), 91);
+    }
+
+    #[tokio::test]
+    async fn snapshot_round_trip_preserves_canonical_spending_graph() {
+        let (source_pool, source_writer) = setup_db();
+        let source_repo = AppSyncRepository::new(source_pool.clone(), source_writer);
+        {
+            let mut conn = get_connection(&source_pool).expect("source conn");
+            insert_account_for_test(&mut conn, "account-spending-graph")
+                .expect("insert source account");
+            diesel::sql_query(
+                "INSERT INTO activities
+                 (id, account_id, activity_type, status, activity_date, amount, currency, notes,
+                  source_system, source_record_id, is_user_modified, needs_review, created_at,
+                  updated_at)
+                 VALUES
+                 ('activity-purchase', 'account-spending-graph', 'WITHDRAWAL', 'POSTED',
+                  '2026-08-01T12:00:00Z', '25.50', 'USD', 'Raw merchant line',
+                  'CSV:MOZE_TEST', 'source-purchase', 0, 0,
+                  '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z'),
+                 ('activity-refund', 'account-spending-graph', 'CREDIT', 'POSTED',
+                  '2026-08-02T12:00:00Z', '5.25', 'USD', 'Raw refund line',
+                  'CSV:MOZE_TEST', 'source-refund', 0, 0,
+                  '2026-08-02T12:00:00Z', '2026-08-02T12:00:00Z')",
+            )
+            .execute(&mut conn)
+            .expect("insert source activities");
+            conn.batch_execute(
+                "INSERT INTO spending_merchants
+                 (id, canonical_name, created_at, updated_at)
+                 VALUES ('merchant-snapshot', 'Sample Shop',
+                         '2026-08-03T12:00:00Z', '2026-08-03T12:00:00Z');
+                 INSERT INTO spending_merchant_aliases
+                 (id, normalized_alias, source, merchant_id, created_at, updated_at)
+                 VALUES ('merchant-alias-snapshot', 'sample shop #42', 'import',
+                         'merchant-snapshot', '2026-08-03T12:00:00Z',
+                         '2026-08-03T12:00:00Z');
+                 UPDATE spending_records
+                 SET title = 'Coffee supplies', merchant_id = 'merchant-snapshot'
+                 WHERE id = 'spending-record:activity-purchase';
+                 INSERT INTO spending_record_links
+                 (id, from_record_id, to_record_id, relationship_type, source, created_at,
+                  updated_at)
+                 VALUES ('refund-link-snapshot', 'spending-record:activity-refund',
+                         'spending-record:activity-purchase', 'refund_of', 'import',
+                         '2026-08-03T12:00:00Z', '2026-08-03T12:00:00Z')",
+            )
+            .expect("insert canonical spending graph");
+        }
+
+        let snapshot_tables = vec![
+            "spending_record_links".to_string(),
+            "spending_record_activities".to_string(),
+            "spending_merchant_aliases".to_string(),
+            "spending_records".to_string(),
+            "activities".to_string(),
+            "spending_merchants".to_string(),
+            "accounts".to_string(),
+        ];
+        let payload = source_repo
+            .export_snapshot_sqlite_image(snapshot_tables.clone())
+            .await
+            .expect("export canonical spending graph");
+        let snapshot_path = tempdir()
+            .expect("snapshot tempdir")
+            .keep()
+            .join("canonical-spending-graph.db");
+        std::fs::write(&snapshot_path, payload).expect("write snapshot image");
+
+        let (target_pool, target_writer) = setup_db();
+        let target_repo = AppSyncRepository::new(target_pool.clone(), target_writer);
+        target_repo
+            .restore_snapshot_tables_from_file(
+                snapshot_path.to_string_lossy().to_string(),
+                snapshot_tables,
+                92,
+                "device-spending-graph".to_string(),
+                Some(1),
+            )
+            .await
+            .expect("restore canonical spending graph");
+
+        let mut conn = get_connection(&target_pool).expect("target conn");
+        let restored_record = spending_records::table
+            .find("spending-record:activity-purchase")
+            .select((
+                spending_records::title,
+                spending_records::original_description,
+                spending_records::source_system,
+                spending_records::source_scope,
+                spending_records::source_record_id,
+                spending_records::merchant_id,
+            ))
+            .first::<(
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            )>(&mut conn)
+            .expect("restored purchase record");
+        assert_eq!(restored_record.0.as_deref(), Some("Coffee supplies"));
+        assert_eq!(restored_record.1.as_deref(), Some("Raw merchant line"));
+        assert_eq!(restored_record.2.as_deref(), Some("CSV:MOZE_TEST"));
+        assert_eq!(restored_record.3.as_deref(), Some("account-spending-graph"));
+        assert_eq!(restored_record.4.as_deref(), Some("source-purchase"));
+        assert_eq!(restored_record.5.as_deref(), Some("merchant-snapshot"));
+
+        let memberships = spending_record_activities::table
+            .select((
+                spending_record_activities::activity_id,
+                spending_record_activities::record_id,
+                spending_record_activities::role,
+            ))
+            .order(spending_record_activities::activity_id.asc())
+            .load::<(String, String, String)>(&mut conn)
+            .expect("restored memberships");
+        assert_eq!(memberships.len(), 2);
+        assert_eq!(memberships[0].0, "activity-purchase");
+        assert_eq!(memberships[0].2, "payment");
+        assert_eq!(memberships[1].0, "activity-refund");
+        assert_eq!(memberships[1].2, "receipt");
+
+        let restored_alias = spending_merchant_aliases::table
+            .find("merchant-alias-snapshot")
+            .select((
+                spending_merchant_aliases::normalized_alias,
+                spending_merchant_aliases::merchant_id,
+            ))
+            .first::<(String, String)>(&mut conn)
+            .expect("restored merchant alias");
+        assert_eq!(
+            restored_alias,
+            (
+                "sample shop #42".to_string(),
+                "merchant-snapshot".to_string()
+            )
+        );
+        assert_eq!(
+            spending_merchants::table
+                .find("merchant-snapshot")
+                .select(spending_merchants::canonical_name)
+                .first::<String>(&mut conn)
+                .expect("restored merchant"),
+            "Sample Shop"
+        );
+
+        let restored_link = spending_record_links::table
+            .find("refund-link-snapshot")
+            .select((
+                spending_record_links::from_record_id,
+                spending_record_links::to_record_id,
+                spending_record_links::relationship_type,
+            ))
+            .first::<(String, String, String)>(&mut conn)
+            .expect("restored record link");
+        assert_eq!(
+            restored_link,
+            (
+                "spending-record:activity-refund".to_string(),
+                "spending-record:activity-purchase".to_string(),
+                "refund_of".to_string(),
+            )
+        );
+        assert_eq!(target_repo.get_cursor().expect("restored cursor"), 92);
+    }
+
+    #[tokio::test]
+    async fn snapshot_round_trip_preserves_custom_units_and_unified_labels() {
+        let (source_pool, source_writer) = setup_db();
+        let source_repo = AppSyncRepository::new(source_pool.clone(), source_writer);
+        {
+            let mut conn = get_connection(&source_pool).expect("source conn");
+            conn.batch_execute(
+                "INSERT INTO units
+                 (code, name, symbol, kind, decimal_places, valuation_unit_code,
+                  include_in_net_worth, needs_review, archived_at, created_at, updated_at)
+                 VALUES
+                 ('CAD', 'Canadian Dollar', '$', 'fiat', 2, NULL, 1, 0, NULL,
+                  '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z'),
+                 ('POINT', 'Representative Points', 'pt', 'reward', 4, 'CAD', 0, 0, NULL,
+                  '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z');
+                 INSERT INTO unit_valuations
+                 (id, from_unit_code, to_unit_code, rate, effective_at, source,
+                  source_record_id, created_at, updated_at)
+                 VALUES ('valuation-point-cad', 'POINT', 'CAD', '0.01234567',
+                         '2026-08-01T00:00:00Z', 'import', 'source-valuation-point-cad',
+                         '2026-08-01T12:00:00Z', '2026-08-01T12:00:00Z')",
+            )
+            .expect("insert source units and valuation");
+            insert_account_for_test(&mut conn, "account-custom-unit")
+                .expect("insert source account");
+            diesel::sql_query(
+                "UPDATE accounts SET currency = 'POINT' WHERE id = 'account-custom-unit'",
+            )
+            .execute(&mut conn)
+            .expect("set account unit");
+            diesel::sql_query(
+                "INSERT INTO activities
+                 (id, account_id, activity_type, status, activity_date, amount, currency, notes,
+                  source_system, source_record_id, is_user_modified, needs_review, created_at,
+                  updated_at)
+                 VALUES ('activity-custom-unit', 'account-custom-unit', 'WITHDRAWAL', 'POSTED',
+                         '2026-08-15T12:00:00Z', '123.45678901', 'POINT',
+                         'Representative reward redemption', 'CSV:MOZE_TEST',
+                         'source-custom-unit-activity', 0, 0,
+                         '2026-08-15T12:00:00Z', '2026-08-15T12:00:00Z')",
+            )
+            .execute(&mut conn)
+            .expect("insert custom-unit activity");
+            conn.batch_execute(
+                "INSERT INTO spending_labels
+                 (id, name, description, color, starts_on, ends_on, archived_at, source_system,
+                  source_record_id, created_at, updated_at)
+                 VALUES ('label-bounded-snapshot', 'Representative Trip', 'Bounded context',
+                         '#336699', '2026-08-01', '2026-08-31', NULL, 'CSV:MOZE_TEST',
+                         'source-project-trip', '2026-08-01T12:00:00Z',
+                         '2026-08-01T12:00:00Z');
+                 INSERT INTO spending_activity_labels
+                 (id, activity_id, label_id, source, confidence, review_state, created_at,
+                  updated_at)
+                 VALUES ('label-assignment-snapshot', 'activity-custom-unit',
+                         'label-bounded-snapshot', 'import', 0.875, 'confirmed',
+                         '2026-08-15T12:00:00Z', '2026-08-15T12:00:00Z')",
+            )
+            .expect("insert unified label and assignment");
+        }
+
+        let snapshot_tables = vec![
+            "spending_activity_labels".to_string(),
+            "spending_labels".to_string(),
+            "activities".to_string(),
+            "accounts".to_string(),
+            "unit_valuations".to_string(),
+            "units".to_string(),
+        ];
+        let payload = source_repo
+            .export_snapshot_sqlite_image(snapshot_tables.clone())
+            .await
+            .expect("export units and labels snapshot");
+        let snapshot_path = tempdir()
+            .expect("snapshot tempdir")
+            .keep()
+            .join("custom-units-and-labels.db");
+        std::fs::write(&snapshot_path, payload).expect("write snapshot image");
+
+        let (target_pool, target_writer) = setup_db();
+        let target_repo = AppSyncRepository::new(target_pool.clone(), target_writer);
+        target_repo
+            .restore_snapshot_tables_from_file(
+                snapshot_path.to_string_lossy().to_string(),
+                snapshot_tables,
+                93,
+                "device-units-labels".to_string(),
+                Some(1),
+            )
+            .await
+            .expect("restore units and labels snapshot");
+
+        let mut conn = get_connection(&target_pool).expect("target conn");
+        let restored_unit = units::table
+            .find("POINT")
+            .select((
+                units::kind,
+                units::decimal_places,
+                units::valuation_unit_code,
+                units::include_in_net_worth,
+            ))
+            .first::<(String, i32, Option<String>, bool)>(&mut conn)
+            .expect("restored custom unit");
+        assert_eq!(
+            restored_unit,
+            ("reward".to_string(), 4, Some("CAD".to_string()), false)
+        );
+        let restored_valuation = unit_valuations::table
+            .find("valuation-point-cad")
+            .select((
+                unit_valuations::rate,
+                unit_valuations::effective_at,
+                unit_valuations::source,
+                unit_valuations::source_record_id,
+            ))
+            .first::<(String, String, String, Option<String>)>(&mut conn)
+            .expect("restored valuation");
+        assert_eq!(restored_valuation.0, "0.01234567");
+        assert_eq!(restored_valuation.1, "2026-08-01T00:00:00Z");
+        assert_eq!(restored_valuation.2, "import");
+        assert_eq!(
+            restored_valuation.3.as_deref(),
+            Some("source-valuation-point-cad")
+        );
+
+        let restored_activity = activities::table
+            .find("activity-custom-unit")
+            .select((activities::amount, activities::currency))
+            .first::<(Option<String>, String)>(&mut conn)
+            .expect("restored custom-unit activity");
+        assert_eq!(restored_activity.0.as_deref(), Some("123.45678901"));
+        assert_eq!(restored_activity.1, "POINT");
+
+        let restored_label = spending_labels::table
+            .find("label-bounded-snapshot")
+            .select((
+                spending_labels::starts_on,
+                spending_labels::ends_on,
+                spending_labels::source_system,
+                spending_labels::source_record_id,
+            ))
+            .first::<(
+                Option<String>,
+                Option<String>,
+                Option<String>,
+                Option<String>,
+            )>(&mut conn)
+            .expect("restored label");
+        assert_eq!(restored_label.0.as_deref(), Some("2026-08-01"));
+        assert_eq!(restored_label.1.as_deref(), Some("2026-08-31"));
+        assert_eq!(restored_label.2.as_deref(), Some("CSV:MOZE_TEST"));
+        assert_eq!(restored_label.3.as_deref(), Some("source-project-trip"));
+
+        let restored_assignment = spending_activity_labels::table
+            .find("label-assignment-snapshot")
+            .select((
+                spending_activity_labels::activity_id,
+                spending_activity_labels::label_id,
+                spending_activity_labels::source,
+                spending_activity_labels::confidence,
+                spending_activity_labels::review_state,
+            ))
+            .first::<(String, String, String, Option<f64>, String)>(&mut conn)
+            .expect("restored label assignment");
+        assert_eq!(restored_assignment.0, "activity-custom-unit");
+        assert_eq!(restored_assignment.1, "label-bounded-snapshot");
+        assert_eq!(restored_assignment.2, "import");
+        assert_eq!(restored_assignment.3, Some(0.875));
+        assert_eq!(restored_assignment.4, "confirmed");
+        assert_eq!(target_repo.get_cursor().expect("restored cursor"), 93);
+    }
+
+    #[tokio::test]
     async fn snapshot_export_filters_broker_snapshots_and_manual_quotes() {
         #[derive(diesel::QueryableByName)]
         struct CountRow {
@@ -8245,6 +8819,149 @@ mod tests {
             .expect_err("invalid decimal should fail replay");
 
         assert!(err.to_string().contains("valid decimal"));
+    }
+
+    #[tokio::test]
+    async fn replay_spending_schedule_and_occurrence_preserves_typed_payload() {
+        let (pool, writer) = setup_db();
+        let repo = AppSyncRepository::new(pool.clone(), writer);
+        let template = serde_json::json!({
+            "title": "Representative rent",
+            "memo": "Synthetic sync fixture",
+            "activities": [{
+                "accountId": "account-not-required-until-generation",
+                "activityType": "WITHDRAWAL",
+                "subtype": null,
+                "amount": "1250.25",
+                "currency": "CAD",
+                "notes": null,
+                "role": "payment",
+                "categoryAssignments": []
+            }],
+            "labelIds": ["label-synthetic"]
+        });
+
+        let applied = repo
+            .apply_remote_event_lww(
+                SyncEntity::SpendingSchedule,
+                "schedule-sync-1".to_string(),
+                SyncOperation::Create,
+                "evt-schedule-create".to_string(),
+                "2026-08-29T12:00:00Z".to_string(),
+                1,
+                serde_json::json!({
+                    "id": "schedule-sync-1",
+                    "name": "Representative rent",
+                    "timezone": "America/Vancouver",
+                    "frequency": "monthly",
+                    "intervalCount": 1,
+                    "startDate": "2026-09-01",
+                    "endDate": null,
+                    "nextOccurrence": "2026-09-01",
+                    "status": "active",
+                    "templateVersion": 1,
+                    "templatePayload": template,
+                    "predecessorId": null,
+                    "sourceSystem": "CSV:MOZE_TEST",
+                    "sourceRecordId": "record-recurring-definition",
+                    "needsReview": true,
+                    "reviewReason": "Confirm source timezone",
+                    "createdAt": "2026-08-29T12:00:00Z",
+                    "updatedAt": "2026-08-29T12:00:00Z"
+                }),
+            )
+            .await
+            .expect("replay schedule");
+        assert!(applied);
+
+        let applied = repo
+            .apply_remote_event_lww(
+                SyncEntity::SpendingScheduleOccurrence,
+                "occurrence-sync-1".to_string(),
+                SyncOperation::Create,
+                "evt-occurrence-create".to_string(),
+                "2026-08-29T12:00:01Z".to_string(),
+                2,
+                serde_json::json!({
+                    "id": "occurrence-sync-1",
+                    "scheduleId": "schedule-sync-1",
+                    "scheduledFor": "2026-09-01",
+                    "spendingRecordId": null,
+                    "status": "upcoming",
+                    "templateVersion": 1,
+                    "createdAt": "2026-08-29T12:00:01Z",
+                    "updatedAt": "2026-08-29T12:00:01Z"
+                }),
+            )
+            .await
+            .expect("replay occurrence");
+        assert!(applied);
+
+        let mut conn = get_connection(&pool).expect("conn");
+        let stored_schedule = spending_schedules::table
+            .find("schedule-sync-1")
+            .select((
+                spending_schedules::timezone,
+                spending_schedules::frequency,
+                spending_schedules::interval_count,
+                spending_schedules::template_payload,
+                spending_schedules::source_system,
+                spending_schedules::source_record_id,
+                spending_schedules::needs_review,
+            ))
+            .first::<(
+                String,
+                String,
+                i32,
+                String,
+                Option<String>,
+                Option<String>,
+                bool,
+            )>(&mut conn)
+            .expect("stored schedule");
+        assert_eq!(stored_schedule.0, "America/Vancouver");
+        assert_eq!(stored_schedule.1, "monthly");
+        assert_eq!(stored_schedule.2, 1);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&stored_schedule.3).unwrap(),
+            template
+        );
+        assert_eq!(stored_schedule.4.as_deref(), Some("CSV:MOZE_TEST"));
+        assert_eq!(
+            stored_schedule.5.as_deref(),
+            Some("record-recurring-definition")
+        );
+        assert!(stored_schedule.6);
+
+        let stored_occurrence = spending_schedule_occurrences::table
+            .find("occurrence-sync-1")
+            .select((
+                spending_schedule_occurrences::schedule_id,
+                spending_schedule_occurrences::scheduled_for,
+                spending_schedule_occurrences::status,
+                spending_schedule_occurrences::template_version,
+            ))
+            .first::<(String, String, String, i32)>(&mut conn)
+            .expect("stored occurrence");
+        assert_eq!(
+            stored_occurrence,
+            (
+                "schedule-sync-1".to_string(),
+                "2026-09-01".to_string(),
+                "upcoming".to_string(),
+                1,
+            )
+        );
+
+        let schedule_index = wealthfolio_core::sync::APP_SYNC_TABLES
+            .iter()
+            .position(|table| *table == "spending_schedules")
+            .unwrap();
+        let occurrence_index = wealthfolio_core::sync::APP_SYNC_TABLES
+            .iter()
+            .position(|table| *table == "spending_schedule_occurrences")
+            .unwrap();
+        assert!(schedule_index < occurrence_index);
     }
 
     #[tokio::test]

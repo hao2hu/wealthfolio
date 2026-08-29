@@ -1,0 +1,25 @@
+{
+  "id": "record-representative-composite",
+  "title": "Representative mixed-unit payment",
+  "originalDescription": "Synthetic source description",
+  "memo": "Transport contract fixture",
+  "occurredAt": "2026-08-29T19:30:00Z",
+  "sourceSystem": "CSV:REPRESENTATIVE",
+  "sourceScope": "account-cash",
+  "sourceRecordId": "source-composite-1",
+  "importRunId": "import-run-representative",
+  "reviewState": "needs_review",
+  "merchantId": null,
+  "activities": [
+    {
+      "activityId": "activity-payment",
+      "role": "payment",
+      "sortOrder": 0
+    },
+    {
+      "activityId": "activity-reward",
+      "role": "reward",
+      "sortOrder": 1
+    }
+  ]
+}

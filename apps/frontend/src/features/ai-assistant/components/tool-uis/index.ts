@@ -15,6 +15,7 @@ import {
 } from "./asset-taxonomy-read-tool-uis";
 import { CategorizationProposalsToolUI } from "./categorization-proposals-tool-ui";
 import { CreateCategorizationRuleToolUI } from "./create-categorization-rule-tool-ui";
+import { DraftSpendingScheduleToolUI } from "./draft-spending-schedule-tool-ui";
 import { GoalsToolUI } from "./goals-tool-ui";
 import { HoldingsToolUI } from "./holdings-tool-ui";
 import { ImportCsvToolUI } from "./import-csv-tool-ui";
@@ -23,6 +24,7 @@ import { ListCategorizationContextToolUI } from "./list-categorization-context-t
 import { PerformanceToolUI } from "./performance-tool-ui";
 import { RecordActivityToolUI } from "./record-activity-tool-ui";
 import { RecordActivitiesToolUI } from "./record-activities-tool-ui";
+import { QuerySpendingToolUI, UpcomingSpendingSchedulesToolUI } from "./spending-read-tool-uis";
 import { ValuationToolUI } from "./valuation-tool-ui";
 
 /**
@@ -41,11 +43,14 @@ export const toolUIs = {
   get_valuation_history: ValuationToolUI,
   import_csv: ImportCsvToolUI,
   create_categorization_rule: CreateCategorizationRuleToolUI,
+  draft_spending_schedule: DraftSpendingScheduleToolUI,
+  list_upcoming_spending_schedules: UpcomingSpendingSchedulesToolUI,
   list_asset_taxonomies: ListAssetTaxonomiesToolUI,
   list_categorization_context: ListCategorizationContextToolUI,
   propose_transaction_categories: CategorizationProposalsToolUI,
   record_activity: RecordActivityToolUI,
   record_activities: RecordActivitiesToolUI,
+  query_spending: QuerySpendingToolUI,
   search_activities: ActivitiesToolUI,
 } as const;
 
@@ -59,6 +64,7 @@ export {
   AssetClassificationToolUI,
   CategorizationProposalsToolUI,
   CreateCategorizationRuleToolUI,
+  DraftSpendingScheduleToolUI,
   GetAssetTaxonomyAssignmentsToolUI,
   GoalsToolUI,
   HoldingsToolUI,
@@ -69,6 +75,8 @@ export {
   PerformanceToolUI,
   RecordActivityToolUI,
   RecordActivitiesToolUI,
+  QuerySpendingToolUI,
+  UpcomingSpendingSchedulesToolUI,
   ValuationToolUI,
 };
 

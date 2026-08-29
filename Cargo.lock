@@ -8582,6 +8582,7 @@ version = "3.8.0"
 dependencies = [
  "async-trait",
  "chrono",
+ "chrono-tz",
  "log",
  "rust_decimal",
  "serde",
@@ -8874,6 +8875,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "chrono",
+ "chrono-tz",
  "log",
  "proptest",
  "regex",

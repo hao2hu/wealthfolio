@@ -40,7 +40,7 @@ use crate::sync::broker_activity_patch::{
     apply_pending_broker_activity_user_patches_tx, broker_activity_identity,
     broker_activity_user_overlay_changed, broker_activity_user_patch_request,
 };
-use crate::sync::should_sync_outbox_for_activity;
+use crate::sync::{is_user_import_source_system, should_sync_outbox_for_activity};
 use crate::utils::{chunk_for_sqlite, SQLITE_MAX_PARAMS_CHUNK};
 use async_trait::async_trait;
 use diesel::dsl::{max, min, sql};
@@ -113,7 +113,10 @@ fn is_broker_origin_activity(activity: &ActivityDB) -> bool {
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_uppercase());
 
-    if matches!(source_system.as_deref(), Some("MANUAL" | "CSV")) {
+    if source_system
+        .as_deref()
+        .is_some_and(is_user_import_source_system)
+    {
         return false;
     }
 
@@ -1123,6 +1126,13 @@ impl ActivityRepositoryTrait for ActivityRepository {
                     .get_result::<ActivityDB>(tx.conn())
                     .map_err(StorageError::from)?;
 
+                crate::spending::records::group_transfer_pair_tx(
+                    tx,
+                    &updated_in,
+                    &updated_out,
+                )
+                .map_err(|error| Error::Unexpected(error.to_string()))?;
+
                 if should_sync_transfer_pair_raw_outbox(&updated_in, &updated_out) {
                     tx.update(&updated_in)?;
                     tx.update(&updated_out)?;
@@ -1215,6 +1225,14 @@ impl ActivityRepositoryTrait for ActivityRepository {
                     ))
                     .get_result::<ActivityDB>(tx.conn())
                     .map_err(StorageError::from)?;
+
+                crate::spending::records::split_transfer_pair_tx(
+                    tx,
+                    &in_group_id,
+                    &updated_in,
+                    &updated_out,
+                )
+                .map_err(|error| Error::Unexpected(error.to_string()))?;
 
                 if should_sync_transfer_pair_raw_outbox(&updated_in, &updated_out) {
                     tx.update(&updated_in)?;
@@ -2099,6 +2117,56 @@ impl ActivityRepositoryTrait for ActivityRepository {
 
                 for activity_db in &activities_db_owned {
                     tx.insert(activity_db)?;
+                }
+
+                let transfer_group_ids: HashSet<String> = activities_db_owned
+                    .iter()
+                    .filter(|activity| {
+                        matches!(
+                            effective_activity_type(activity),
+                            ACTIVITY_TYPE_TRANSFER_IN | ACTIVITY_TYPE_TRANSFER_OUT
+                        )
+                    })
+                    .filter_map(|activity| activity.source_group_id.clone())
+                    .collect();
+                for group_id in transfer_group_ids {
+                    let grouped = activities::table
+                        .filter(activities::source_group_id.eq(&group_id))
+                        .select(ActivityDB::as_select())
+                        .load::<ActivityDB>(tx.conn())
+                        .map_err(StorageError::from)?;
+                    if grouped.len() != 2 {
+                        continue;
+                    }
+                    let account_ids: Vec<String> = grouped
+                        .iter()
+                        .map(|activity| activity.account_id.clone())
+                        .collect();
+                    let spending_account_count = accounts::table
+                        .filter(accounts::id.eq_any(&account_ids))
+                        .filter(accounts::account_type.eq_any(["CASH", "CREDIT_CARD"]))
+                        .count()
+                        .get_result::<i64>(tx.conn())
+                        .map_err(StorageError::from)?;
+                    if spending_account_count
+                        != account_ids.iter().collect::<HashSet<_>>().len() as i64
+                    {
+                        continue;
+                    }
+                    let transfer_in = grouped.iter().find(|activity| {
+                        effective_activity_type(activity) == ACTIVITY_TYPE_TRANSFER_IN
+                    });
+                    let transfer_out = grouped.iter().find(|activity| {
+                        effective_activity_type(activity) == ACTIVITY_TYPE_TRANSFER_OUT
+                    });
+                    if let (Some(transfer_in), Some(transfer_out)) = (transfer_in, transfer_out) {
+                        crate::spending::records::group_transfer_pair_tx(
+                            tx,
+                            transfer_in,
+                            transfer_out,
+                        )
+                        .map_err(|error| Error::Unexpected(error.to_string()))?;
+                    }
                 }
 
                 Ok(num_inserted)
@@ -3164,7 +3232,9 @@ mod tests {
     use crate::db::{create_pool, get_connection, init, run_migrations, write_actor::spawn_writer};
     use crate::fx::FxRepository;
     use crate::limits::ContributionLimitRepository;
-    use crate::schema::{spending_activity_splits, sync_outbox};
+    use crate::schema::{
+        spending_activity_splits, spending_record_activities, spending_records, sync_outbox,
+    };
     use rust_decimal::Decimal;
     use tempfile::tempdir;
     use wealthfolio_core::activities::{import_type, ActivityStatus, ActivityUpsert};
@@ -3277,6 +3347,14 @@ mod tests {
             .count()
             .get_result::<i64>(conn)
             .expect("count outbox")
+    }
+
+    fn activity_sync_outbox_count(conn: &mut SqliteConnection) -> i64 {
+        sync_outbox::table
+            .filter(sync_outbox::entity.eq("activity"))
+            .count()
+            .get_result::<i64>(conn)
+            .expect("count activity outbox")
     }
 
     #[tokio::test]
@@ -4908,7 +4986,7 @@ mod tests {
         );
         assert_eq!(activity_user_modified(&mut conn, "transfer-in"), 1);
         assert_eq!(activity_user_modified(&mut conn, "transfer-out"), 1);
-        assert_eq!(sync_outbox_count(&mut conn), 4);
+        assert_eq!(activity_sync_outbox_count(&mut conn), 4);
     }
 
     #[tokio::test]
@@ -5170,7 +5248,7 @@ mod tests {
         assert_eq!(transfer_in.source_group_id, transfer_out.source_group_id);
         assert_eq!(activity_user_modified(&mut conn, "broker-transfer-in"), 1);
         assert_eq!(activity_user_modified(&mut conn, "manual-transfer-out"), 1);
-        assert_eq!(sync_outbox_count(&mut conn), 0);
+        assert_eq!(activity_sync_outbox_count(&mut conn), 0);
     }
 
     #[tokio::test]
@@ -5333,7 +5411,7 @@ mod tests {
         );
         assert_eq!(activity_user_modified(&mut conn, "transfer-in"), 1);
         assert_eq!(activity_user_modified(&mut conn, "transfer-out"), 1);
-        assert_eq!(sync_outbox_count(&mut conn), 2);
+        assert_eq!(activity_sync_outbox_count(&mut conn), 2);
     }
 
     #[tokio::test]
@@ -5384,7 +5462,7 @@ mod tests {
         assert_eq!(transfer_out.source_group_id, None);
         assert_eq!(activity_user_modified(&mut conn, "broker-transfer-in"), 1);
         assert_eq!(activity_user_modified(&mut conn, "manual-transfer-out"), 1);
-        assert_eq!(sync_outbox_count(&mut conn), 0);
+        assert_eq!(activity_sync_outbox_count(&mut conn), 0);
     }
 
     #[tokio::test]
@@ -5967,5 +6045,79 @@ mod tests {
                 .expect("security transfer with no amount is legal"),
             1
         );
+    }
+
+    #[tokio::test]
+    async fn batch_create_groups_an_explicit_spending_transfer_pair() {
+        let (pool, writer) = setup_db();
+        let repo = ActivityRepository::new(pool.clone(), writer);
+        {
+            let mut conn = get_connection(&pool).expect("conn");
+            insert_account(&mut conn, "source-cash");
+            insert_account(&mut conn, "destination-cash");
+        }
+        let transfer = |account_id: &str, activity_type: &str, record_id: &str| NewActivity {
+            id: None,
+            account_id: account_id.to_string(),
+            asset: None,
+            activity_type: activity_type.to_string(),
+            subtype: None,
+            activity_date: "2026-02-05T18:00:00Z".to_string(),
+            quantity: None,
+            unit_price: None,
+            currency: "USD".to_string(),
+            fee: None,
+            tax: None,
+            amount: Some(Decimal::new(50, 0)),
+            status: None,
+            notes: Some("Synthetic transfer".to_string()),
+            fx_rate: None,
+            metadata: Some(r#"{"flow":{"is_external":false}}"#.to_string()),
+            needs_review: None,
+            source_system: Some("CSV:TEST".to_string()),
+            source_record_id: Some(record_id.to_string()),
+            source_group_id: Some("csv:test:transfer-1".to_string()),
+            idempotency_key: Some(format!("idempotency-{record_id}")),
+            import_run_id: None,
+        };
+
+        assert_eq!(
+            repo.create_activities(vec![transfer("source-cash", "TRANSFER_OUT", "record-out",)])
+                .await
+                .expect("first account-scoped transfer leg should persist"),
+            1
+        );
+        assert_eq!(
+            repo.create_activities(vec![transfer(
+                "destination-cash",
+                "TRANSFER_IN",
+                "record-in",
+            )])
+            .await
+            .expect("second account-scoped transfer leg should persist"),
+            1
+        );
+
+        let mut conn = get_connection(&pool).expect("conn");
+        let record_ids = spending_record_activities::table
+            .select(spending_record_activities::record_id)
+            .load::<String>(&mut conn)
+            .expect("load canonical memberships");
+        assert_eq!(record_ids.len(), 2);
+        assert!(record_ids
+            .iter()
+            .all(|record_id| record_id == "spending-record:transfer:csv:test:transfer-1"));
+        let (source_system, source_scope, source_record_id) = spending_records::table
+            .find("spending-record:transfer:csv:test:transfer-1")
+            .select((
+                spending_records::source_system,
+                spending_records::source_scope,
+                spending_records::source_record_id,
+            ))
+            .first::<(Option<String>, Option<String>, Option<String>)>(&mut conn)
+            .expect("load grouped spending record");
+        assert_eq!(source_system.as_deref(), Some("CSV:TEST"));
+        assert_eq!(source_scope.as_deref(), Some("transfer-group"));
+        assert_eq!(source_record_id.as_deref(), Some("csv:test:transfer-1"));
     }
 }

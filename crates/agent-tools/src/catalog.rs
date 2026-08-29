@@ -201,10 +201,12 @@ mod tests {
         let names: Vec<&str> = catalog.iter().map(|tool| tool.name()).collect();
         // Draft/suggest tools are present.
         assert!(names.contains(&"record_activity"));
+        assert!(names.contains(&"draft_spending_schedule"));
         assert!(names.contains(&"prepare_asset_classification"));
         // Commit and CSV-import tools are NOT exposed to the assistant.
         assert!(!names.contains(&"commit_activity_draft"));
         assert!(!names.contains(&"commit_activity_drafts"));
+        assert!(!names.contains(&"commit_spending_schedule"));
         assert!(!names.contains(&"commit_asset_classification_draft"));
         assert!(!names.contains(&"prepare_activity_import"));
         assert!(!names.contains(&"commit_activity_import"));
@@ -221,8 +223,8 @@ mod tests {
         assert!(names.contains(&"get_import_mapping"));
         assert!(names.contains(&"prepare_activity_import"));
         assert!(names.contains(&"commit_activity_import"));
-        // Read-only token still sees exactly 16 read tools.
-        assert_eq!(crate::tools::v1_read_tools().len(), 16);
+        // Read-only token sees the append-only read catalog.
+        assert_eq!(crate::tools::v1_read_tools().len(), 18);
     }
 
     #[tokio::test]

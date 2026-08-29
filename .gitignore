@@ -121,3 +121,7 @@ apps/tauri/db/
 tasks
 **/*.local.md
 wealthfolio.db
+
+# Local financial-data exports
+moze_data/
+tools/moze-migration/output/

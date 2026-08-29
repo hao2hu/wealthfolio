@@ -242,6 +242,9 @@ export const ImportFormat = {
   FX_RATE: "fxRate",
   SUBTYPE: "subtype",
   INSTRUMENT_TYPE: "instrumentType",
+  SOURCE_SYSTEM: "sourceSystem",
+  SOURCE_RECORD_ID: "sourceRecordId",
+  TRANSFER_GROUP_ID: "sourceGroupId",
 } as const;
 
 export type ImportFormat = (typeof ImportFormat)[keyof typeof ImportFormat];
@@ -262,6 +265,9 @@ export const importFormatSchema = z.enum([
   ImportFormat.FX_RATE,
   ImportFormat.SUBTYPE,
   ImportFormat.INSTRUMENT_TYPE,
+  ImportFormat.SOURCE_SYSTEM,
+  ImportFormat.SOURCE_RECORD_ID,
+  ImportFormat.TRANSFER_GROUP_ID,
 ]);
 
 export const IMPORT_REQUIRED_FIELDS = [

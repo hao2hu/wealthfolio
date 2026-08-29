@@ -12,7 +12,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   Icons,
-  PrivacyAmount,
   TableCell,
   TableRow,
   useDateFormatting,
@@ -30,19 +29,26 @@ import {
   type TransactionRowVM,
 } from "../lib/transactions-helpers";
 import { QuickCategorizePopover } from "./quick-categorize-popover";
-import { QuickEventPopover } from "./quick-event-popover";
+import { QuickLabelPopover } from "./quick-label-popover";
+import { TransactionNativeAmounts } from "./spending-amount";
+import type { SpendingLabel } from "../types/label";
+import type { SpendingUnit } from "../types/unit";
 
 interface TransactionRowProps {
   row: TransactionRowVM;
   account: Account | undefined;
-  event: { id: string; name: string; eventTypeId: string } | null;
-  eventTypeColor: string | null;
+  recordAccounts: Account[];
+  labels: SpendingLabel[];
+  unitsByCode: ReadonlyMap<string, SpendingUnit>;
+  selectedLabelIds: Set<string>;
+  partialLabelIds: Set<string>;
   appTimezone?: string;
   isSelected: boolean;
   onToggleSelect: (id: string) => void;
   onAssignCategory: (activityId: string, taxonomyId: string, categoryId: string) => void;
   onClearCategory: (activityId: string, taxonomyId: string) => void;
-  onSetEvent: (activityId: string, eventId: string | null) => void;
+  onToggleLabel: (labelId: string, remove: boolean) => Promise<void> | void;
+  onCreateLabel: (name: string) => Promise<void> | void;
   onMarkReimbursement: (row: TransactionRowVM) => void;
   onEditSplits: (row: TransactionRowVM) => void;
   onEdit: (row: TransactionRowVM) => void;
@@ -55,14 +61,18 @@ interface TransactionRowProps {
 function TransactionRowImpl({
   row,
   account,
-  event,
-  eventTypeColor,
+  recordAccounts,
+  labels,
+  unitsByCode,
+  selectedLabelIds,
+  partialLabelIds,
   appTimezone,
   isSelected,
   onToggleSelect,
   onAssignCategory,
   onClearCategory,
-  onSetEvent,
+  onToggleLabel,
+  onCreateLabel,
   onMarkReimbursement,
   onEditSplits,
   onEdit,
@@ -75,15 +85,23 @@ function TransactionRowImpl({
 
   const { t } = useTranslation();
   const a = row.activity;
-  const { isOutflow, isIncome, isSaving, isRefund, isNeutral, sign, safeAmount } =
-    getTransactionDisplay(a, account?.accountType);
-  const accountName = account?.name ?? a.accountId;
+  const { isOutflow, isIncome, isSaving, isRefund, isNeutral } = getTransactionDisplay(
+    a,
+    account?.accountType,
+  );
+  const accountName =
+    [...new Set(recordAccounts.map((item) => item.name))].join(" ↔ ") ||
+    account?.name ||
+    a.accountId;
+  const currencyLabel = [...new Set(row.activities.map((item) => item.currency))].join(" / ");
   const rowAriaLabel = isSelected
     ? t("spending:transactions.deselect")
     : t("spending:transactions.select");
   const activityType = getEffectiveCashActivityType(a);
   const isTransfer = isTransferCashActivity(a);
   const transferLinkStatus = getTransferLinkStatus(a);
+  const record = a.spendingRecord;
+  const displayTitle = record?.title ?? a.notes;
   const canMarkReimbursement =
     isIncome && !isCreditCardAccountType(account?.accountType) && activityType !== "CREDIT";
   const formattedDate = formatDateTime(a.activityDate, dateFormatting, appTimezone);
@@ -115,13 +133,18 @@ function TransactionRowImpl({
       </TableCell>
       <TableCell className="hidden text-sm lg:table-cell">
         <div className="truncate">{accountName}</div>
-        <div className="text-muted-foreground text-[10px]">{a.currency}</div>
+        <div className="text-muted-foreground text-[10px]">{currencyLabel}</div>
       </TableCell>
       <TableCell className="text-foreground max-w-[260px] text-sm">
         <div className="flex items-center gap-2">
           <span className="min-w-0 truncate">
-            {a.notes ?? <span className="text-muted-foreground italic">—</span>}
+            {displayTitle ?? <span className="text-muted-foreground italic">—</span>}
           </span>
+          {record && record.activityCount > 1 && (
+            <Badge variant="secondary" className="shrink-0 text-[10px]">
+              {t("common:globalEvents.activities", { count: record.activityCount })}
+            </Badge>
+          )}
           {row.needsReview && (
             <Badge variant="outline" className="border-amber-500/50 text-[10px] text-amber-600">
               {t("spending:transactions.review")}
@@ -187,55 +210,47 @@ function TransactionRowImpl({
         )}
       </TableCell>
       <TableCell className="hidden text-sm lg:table-cell">
-        <QuickEventPopover
-          selectedEventId={event?.id ?? null}
-          onSelect={(eventId) => onSetEvent(a.id, eventId)}
-          onClear={() => onSetEvent(a.id, null)}
-          activityId={a.id}
-          defaultDate={a.activityDate ? new Date(a.activityDate) : undefined}
+        <QuickLabelPopover
+          labels={labels}
+          selectedLabelIds={selectedLabelIds}
+          partialLabelIds={partialLabelIds}
+          onToggle={onToggleLabel}
+          onCreate={onCreateLabel}
           trigger={
             <button
               type="button"
-              aria-label={
-                event
-                  ? t("spending:transactions.changeEvent", { name: event.name })
-                  : t("spending:transactions.tagEvent")
-              }
+              aria-label="Edit labels"
               className="hover:bg-muted/60 -mx-1 inline-flex max-w-[180px] items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left transition-colors"
             >
-              {event ? (
-                <span className="bg-muted/60 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: eventTypeColor ?? "var(--muted-foreground)" }}
-                    aria-hidden="true"
-                  />
-                  <span className="truncate">{event.name}</span>
+              {selectedLabelIds.size + partialLabelIds.size > 0 ? (
+                <span className="flex min-w-0 items-center gap-1">
+                  {labels
+                    .filter(
+                      (label) => selectedLabelIds.has(label.id) || partialLabelIds.has(label.id),
+                    )
+                    .slice(0, 2)
+                    .map((label) => (
+                      <Badge key={label.id} variant="secondary" className="max-w-[90px] truncate">
+                        {label.name}
+                      </Badge>
+                    ))}
                 </span>
               ) : (
                 <span className="text-muted-foreground inline-flex items-center gap-1 text-xs italic">
                   <Icons.Plus className="h-3 w-3" aria-hidden="true" />
-                  {t("spending:transactions.tagEvent")}
+                  Labels
                 </span>
               )}
             </button>
           }
         />
       </TableCell>
-      <TableCell
-        className={cn(
-          "text-right text-sm font-medium tabular-nums",
-          isSaving
-            ? "text-[#6B8E54]"
-            : isOutflow
-              ? "text-destructive"
-              : isNeutral
-                ? "text-muted-foreground"
-                : "text-success",
-        )}
-      >
-        {sign}
-        <PrivacyAmount value={Math.abs(safeAmount)} currency={a.currency} />
+      <TableCell className="text-right text-sm font-medium tabular-nums">
+        <TransactionNativeAmounts
+          activities={row.activities}
+          accounts={recordAccounts.length > 0 ? recordAccounts : account ? [account] : []}
+          unitsByCode={unitsByCode}
+        />
       </TableCell>
       <TableCell>
         <DropdownMenu>

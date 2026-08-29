@@ -5,6 +5,7 @@ use axum::{
     routing::{delete, get, post, put},
     Json, Router,
 };
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 use crate::{
@@ -12,10 +13,12 @@ use crate::{
     main_lib::AppState,
 };
 use wealthfolio_core::activities::Activity;
+use wealthfolio_core::units::{NewUnit, NewUnitValuation, Unit, UnitValuation};
 use wealthfolio_spending::activity_assignments::ActivityTaxonomyAssignment;
 use wealthfolio_spending::activity_splits::{ActivitySplit, NewActivitySplit};
 use wealthfolio_spending::analytics::{
-    EventSpendingSummary, EventSummariesRequest, MonthlyReport, ReportRequest,
+    EventSpendingSummary, EventSummariesRequest, LabelSpendingSummary, LabelSummariesRequest,
+    MonthlyReport, ReportRequest,
 };
 use wealthfolio_spending::budget::{
     BudgetSnapshot, NewBudgetGroup, NewBudgetRolloverSetting, NewBudgetTarget, UpdateBudgetGroup,
@@ -28,9 +31,383 @@ use wealthfolio_spending::categorization_rules::{
 };
 use wealthfolio_spending::events::{Event, EventType, NewEvent, NewEventType, UpdateEvent};
 use wealthfolio_spending::insight::{SpendingInsight, SpendingInsightRequest};
+use wealthfolio_spending::labels::{
+    NewSpendingLabel, SpendingActivityLabel, SpendingLabel, SpendingLabelAssignmentSource,
+    SpendingLabelReviewState,
+};
+use wealthfolio_spending::records::{
+    NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
+    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
+};
+use wealthfolio_spending::schedules::{
+    NewSpendingSchedule, SpendingSchedule, SpendingScheduleOccurrence, SpendingScheduleStatus,
+};
+use wealthfolio_spending::semantic::{
+    SemanticSpendingServiceTrait, SpendingQueryRequest, SpendingQueryResponse,
+};
 use wealthfolio_spending::settings::{SpendingSettings, SpendingSettingsUpdate};
 
 const MAX_BULK_CATEGORY_ASSIGNMENTS: usize = 1_000;
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IncludeArchivedQuery {
+    include_archived: Option<bool>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OccurrenceQuery {
+    schedule_id: Option<String>,
+    through: Option<NaiveDate>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MaterializeScheduleBody {
+    through: NaiveDate,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScheduleStatusBody {
+    status: SpendingScheduleStatus,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkScheduleOccurrenceBody {
+    record_id: String,
+    #[serde(default)]
+    overridden: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReplaceScheduleBody {
+    effective_date: NaiveDate,
+    successor: NewSpendingSchedule,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewMerchantBody {
+    canonical_name: String,
+    default_category_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewMerchantAliasBody {
+    merchant_id: String,
+    alias: String,
+    source: SpendingRecordMetadataSource,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetMerchantBody {
+    merchant_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewRecordLinkBody {
+    from_record_id: String,
+    to_record_id: String,
+    relationship_type: SpendingRecordLinkType,
+    source: SpendingRecordMetadataSource,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LabelAssignmentBody {
+    label_id: String,
+    source: SpendingLabelAssignmentSource,
+    confidence: Option<f64>,
+    review_state: SpendingLabelReviewState,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ActivityIdsBody {
+    activity_ids: Vec<String>,
+}
+
+async fn list_spending_labels(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<IncludeArchivedQuery>,
+) -> ApiResult<Json<Vec<SpendingLabel>>> {
+    Ok(Json(
+        state
+            .spending_label_service
+            .list(query.include_archived.unwrap_or(false))
+            .await?,
+    ))
+}
+
+async fn list_units(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<IncludeArchivedQuery>,
+) -> ApiResult<Json<Vec<Unit>>> {
+    Ok(Json(
+        state
+            .unit_service
+            .list(query.include_archived.unwrap_or(false))
+            .await?,
+    ))
+}
+
+async fn create_unit(
+    State(state): State<Arc<AppState>>,
+    Json(unit): Json<NewUnit>,
+) -> ApiResult<Json<Unit>> {
+    Ok(Json(state.unit_service.create(unit).await?))
+}
+
+async fn create_unit_valuation(
+    State(state): State<Arc<AppState>>,
+    Json(valuation): Json<NewUnitValuation>,
+) -> ApiResult<Json<UnitValuation>> {
+    Ok(Json(state.unit_service.create_valuation(valuation).await?))
+}
+
+async fn list_unit_valuations(
+    State(state): State<Arc<AppState>>,
+) -> ApiResult<Json<Vec<UnitValuation>>> {
+    Ok(Json(state.unit_service.list_all_valuations().await?))
+}
+
+async fn list_spending_schedules(
+    State(state): State<Arc<AppState>>,
+) -> ApiResult<Json<Vec<SpendingSchedule>>> {
+    Ok(Json(state.spending_schedule_service.list().await?))
+}
+
+async fn create_spending_schedule(
+    State(state): State<Arc<AppState>>,
+    Json(schedule): Json<NewSpendingSchedule>,
+) -> ApiResult<Json<SpendingSchedule>> {
+    Ok(Json(
+        state.spending_schedule_service.create(schedule).await?,
+    ))
+}
+
+async fn list_schedule_occurrences(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<OccurrenceQuery>,
+) -> ApiResult<Json<Vec<SpendingScheduleOccurrence>>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .list_occurrences(query.schedule_id.as_deref(), query.through)
+            .await?,
+    ))
+}
+
+async fn materialize_schedule_occurrences(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<MaterializeScheduleBody>,
+) -> ApiResult<Json<Vec<SpendingScheduleOccurrence>>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .materialize_until(body.through)
+            .await?,
+    ))
+}
+
+async fn generate_schedule_occurrence(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SpendingScheduleOccurrence>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .generate_occurrence(&id)
+            .await?,
+    ))
+}
+
+async fn skip_schedule_occurrence(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<SpendingScheduleOccurrence>> {
+    Ok(Json(
+        state.spending_schedule_service.skip_occurrence(&id).await?,
+    ))
+}
+
+async fn set_spending_schedule_status(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<ScheduleStatusBody>,
+) -> ApiResult<Json<SpendingSchedule>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .set_status(&id, body.status)
+            .await?,
+    ))
+}
+
+async fn link_schedule_occurrence(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<LinkScheduleOccurrenceBody>,
+) -> ApiResult<Json<SpendingScheduleOccurrence>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .link_existing_record(&id, &body.record_id, body.overridden)
+            .await?,
+    ))
+}
+
+async fn replace_spending_schedule_from(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<ReplaceScheduleBody>,
+) -> ApiResult<Json<SpendingSchedule>> {
+    Ok(Json(
+        state
+            .spending_schedule_service
+            .replace_from(&id, body.effective_date, body.successor)
+            .await?,
+    ))
+}
+
+async fn create_spending_label(
+    State(state): State<Arc<AppState>>,
+    Json(label): Json<NewSpendingLabel>,
+) -> ApiResult<Json<SpendingLabel>> {
+    Ok(Json(state.spending_label_service.create(label).await?))
+}
+
+async fn get_spending_labels_for_activities(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<ActivityIdsBody>,
+) -> ApiResult<Json<std::collections::HashMap<String, Vec<SpendingLabel>>>> {
+    Ok(Json(
+        state
+            .spending_label_service
+            .list_for_activities(&body.activity_ids)
+            .await?,
+    ))
+}
+
+async fn assign_spending_label(
+    State(state): State<Arc<AppState>>,
+    Path(activity_id): Path<String>,
+    Json(body): Json<LabelAssignmentBody>,
+) -> ApiResult<Json<SpendingActivityLabel>> {
+    Ok(Json(
+        state
+            .spending_label_service
+            .assign(
+                activity_id,
+                body.label_id,
+                body.source,
+                body.confidence,
+                body.review_state,
+            )
+            .await?,
+    ))
+}
+
+async fn unassign_spending_label(
+    State(state): State<Arc<AppState>>,
+    Path((activity_id, label_id)): Path<(String, String)>,
+) -> ApiResult<()> {
+    state
+        .spending_label_service
+        .unassign(&activity_id, &label_id)
+        .await?;
+    Ok(())
+}
+
+async fn get_spending_record(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Option<SpendingRecordDetail>>> {
+    Ok(Json(state.spending_record_service.get(&id).await?))
+}
+
+async fn create_spending_record(
+    State(state): State<Arc<AppState>>,
+    Json(record): Json<NewSpendingRecord>,
+) -> ApiResult<Json<SpendingRecordDetail>> {
+    Ok(Json(state.spending_record_service.create(record).await?))
+}
+
+async fn create_spending_merchant(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<NewMerchantBody>,
+) -> ApiResult<Json<SpendingMerchant>> {
+    Ok(Json(
+        state
+            .spending_record_service
+            .create_merchant(body.canonical_name, body.default_category_id)
+            .await?,
+    ))
+}
+
+async fn add_spending_merchant_alias(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<NewMerchantAliasBody>,
+) -> ApiResult<Json<SpendingMerchantAlias>> {
+    Ok(Json(
+        state
+            .spending_record_service
+            .add_merchant_alias(body.merchant_id, body.alias, body.source)
+            .await?,
+    ))
+}
+
+async fn set_spending_record_merchant(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<SetMerchantBody>,
+) -> ApiResult<Json<SpendingRecordDetail>> {
+    Ok(Json(
+        state
+            .spending_record_service
+            .set_merchant(id, body.merchant_id)
+            .await?,
+    ))
+}
+
+async fn list_spending_record_links(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Vec<SpendingRecordLink>>> {
+    Ok(Json(state.spending_record_service.list_links(&id).await?))
+}
+
+async fn create_spending_record_link(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<NewRecordLinkBody>,
+) -> ApiResult<Json<SpendingRecordLink>> {
+    Ok(Json(
+        state
+            .spending_record_service
+            .create_link(
+                body.from_record_id,
+                body.to_record_id,
+                body.relationship_type,
+                body.source,
+            )
+            .await?,
+    ))
+}
+
+async fn delete_spending_record_link(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> ApiResult<()> {
+    state.spending_record_service.delete_link(&id).await?;
+    Ok(())
+}
 
 async fn get_spending_settings(
     State(state): State<Arc<AppState>>,
@@ -163,6 +540,8 @@ async fn search_cash_activities(
         return Ok(Json(CashActivitySearchResponse {
             items: Vec::new(),
             total_count: 0,
+            transaction_count: 0,
+            activity_count: 0,
         }));
     }
     let response = state.cash_activity_service.search(request).await?;
@@ -658,6 +1037,19 @@ async fn get_spending_report(
     ))
 }
 
+async fn query_semantic_spending(
+    State(state): State<Arc<AppState>>,
+    Json(mut payload): Json<SpendingQueryRequest>,
+) -> ApiResult<Json<SpendingQueryResponse>> {
+    if payload.reporting_unit.trim().is_empty() {
+        payload.reporting_unit = state.base_currency.read().unwrap().clone();
+    }
+    if payload.timezone.trim().is_empty() {
+        payload.timezone = state.timezone.read().unwrap().clone();
+    }
+    Ok(Json(state.semantic_spending_service.query(payload).await?))
+}
+
 async fn get_spending_insight(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<SpendingInsightRequest>,
@@ -722,11 +1114,96 @@ async fn get_event_spending_summaries(
     ))
 }
 
+async fn get_label_spending_summaries(
+    State(state): State<Arc<AppState>>,
+    Json(mut request): Json<LabelSummariesRequest>,
+) -> ApiResult<Json<Vec<LabelSpendingSummary>>> {
+    if request.reporting_unit.is_none() {
+        request.reporting_unit = Some(state.base_currency.read().unwrap().clone());
+    }
+    let timezone = state.timezone.read().unwrap().clone();
+    Ok(Json(
+        state
+            .spending_analytics_service
+            .label_spending_summaries(request, &timezone)
+            .await?,
+    ))
+}
+
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/spending/settings", get(get_spending_settings))
         .route("/spending/settings", put(update_spending_settings))
+        .route(
+            "/spending/labels",
+            get(list_spending_labels).post(create_spending_label),
+        )
+        .route("/spending/units", get(list_units).post(create_unit))
+        .route(
+            "/spending/unit-valuations",
+            get(list_unit_valuations).post(create_unit_valuation),
+        )
+        .route(
+            "/spending/schedules",
+            get(list_spending_schedules).post(create_spending_schedule),
+        )
+        .route(
+            "/spending/schedule-occurrences",
+            get(list_schedule_occurrences).post(materialize_schedule_occurrences),
+        )
+        .route(
+            "/spending/schedule-occurrences/{id}/generate",
+            post(generate_schedule_occurrence),
+        )
+        .route(
+            "/spending/schedule-occurrences/{id}/skip",
+            post(skip_schedule_occurrence),
+        )
+        .route(
+            "/spending/schedule-occurrences/{id}/link",
+            post(link_schedule_occurrence),
+        )
+        .route(
+            "/spending/schedules/{id}/status",
+            put(set_spending_schedule_status),
+        )
+        .route(
+            "/spending/schedules/{id}/replace-from",
+            post(replace_spending_schedule_from),
+        )
+        .route(
+            "/spending/activity-labels/search",
+            post(get_spending_labels_for_activities),
+        )
+        .route(
+            "/spending/activities/{activity_id}/labels",
+            post(assign_spending_label),
+        )
+        .route(
+            "/spending/activities/{activity_id}/labels/{label_id}",
+            delete(unassign_spending_label),
+        )
         .route("/spending/cash-activities", get(list_cash_activities))
+        .route("/spending/records", post(create_spending_record))
+        .route("/spending/records/{id}", get(get_spending_record))
+        .route(
+            "/spending/records/{id}/merchant",
+            put(set_spending_record_merchant),
+        )
+        .route(
+            "/spending/records/{id}/links",
+            get(list_spending_record_links),
+        )
+        .route("/spending/record-links", post(create_spending_record_link))
+        .route(
+            "/spending/record-links/{id}",
+            delete(delete_spending_record_link),
+        )
+        .route("/spending/merchants", post(create_spending_merchant))
+        .route(
+            "/spending/merchant-aliases",
+            post(add_spending_merchant_alias),
+        )
         .route(
             "/spending/cash-activities/search",
             post(search_cash_activities),
@@ -812,11 +1289,76 @@ pub fn router() -> Router<Arc<AppState>> {
             "/spending/event-spending-summaries",
             post(get_event_spending_summaries),
         )
+        .route(
+            "/spending/label-spending-summaries",
+            post(get_label_spending_summaries),
+        )
+        .route("/spending/semantic-query", post(query_semantic_spending))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RepresentativeSurfaceContract {
+        unit: NewUnit,
+        valuation: NewUnitValuation,
+        label: NewSpendingLabel,
+        schedule: NewSpendingSchedule,
+        semantic_request: SpendingQueryRequest,
+    }
+
+    fn representative_record_contract() -> NewSpendingRecord {
+        serde_json::from_str(include_str!(
+            "../../../../crates/spending/tests/fixtures/representative-record-transport-v1.json"
+        ))
+        .expect("representative spending-record web contract")
+    }
+
+    fn representative_surface_contract() -> RepresentativeSurfaceContract {
+        serde_json::from_str(include_str!(
+            "../../../../crates/spending/tests/fixtures/representative-spending-surface-v1.json"
+        ))
+        .expect("representative spending web surface contract")
+    }
+
+    #[test]
+    fn web_transport_accepts_representative_spending_record_contract() {
+        let record = representative_record_contract();
+        assert_eq!(
+            record.id.as_deref(),
+            Some("record-representative-composite")
+        );
+        assert_eq!(record.activities.len(), 2);
+        assert_eq!(record.activities[0].role.as_str(), "payment");
+        assert_eq!(record.activities[1].role.as_str(), "reward");
+        assert_eq!(record.review_state.as_str(), "needs_review");
+        assert_eq!(
+            record.source_record_id.as_deref(),
+            Some("source-composite-1")
+        );
+    }
+
+    #[test]
+    fn web_transport_accepts_units_labels_schedules_and_semantic_contracts() {
+        let contract = representative_surface_contract();
+        assert_eq!(contract.unit.code, "POINT");
+        assert_eq!(contract.unit.decimal_places, 4);
+        assert_eq!(contract.valuation.rate.to_string(), "0.01234567");
+        assert_eq!(
+            contract.label.source_record_id.as_deref(),
+            Some("source-project-1")
+        );
+        assert_eq!(
+            contract.schedule.template.activities[0].amount.to_string(),
+            "1250.25"
+        );
+        assert_eq!(contract.schedule.timezone, "America/Vancouver");
+        assert_eq!(contract.semantic_request.reporting_unit, "CAD");
+        assert_eq!(contract.semantic_request.group_by.len(), 1);
+    }
 
     #[test]
     fn parses_cash_activity_array_query_filters() {

@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "sourceFormat": "moze_realm",
+  "selection": {
+    "mode": "representative",
+    "requestedSeedLimit": 6,
+    "seedRecordCount": 6,
+    "expandedRecordCount": 6,
+    "maximumExpandedRecords": 256,
+    "expansionTruncated": false
+  },
+  "accounts": [
+    {
+      "sourceId": "account-cash",
+      "name": "Sample Cash",
+      "mainUnitId": "CAD",
+      "isCreditAccount": false,
+      "createdAt": "2021-08-17T04:00:00.000Z",
+      "originalAmount": "100"
+    },
+    {
+      "sourceId": "account-card",
+      "name": "Sample Card",
+      "mainUnitId": "CAD",
+      "isCreditAccount": true,
+      "createdAt": "2021-08-18T19:00:00.000Z",
+      "originalAmount": "0"
+    }
+  ],
+  "units": [
+    {
+      "sourceId": "CAD",
+      "code": "CAD",
+      "name": "Canadian Dollar",
+      "symbol": "$",
+      "decimalPlace": 2,
+      "decimalPlaceType": 0,
+      "isDefault": true,
+      "isOnline": true
+    },
+    {
+      "sourceId": "POINT",
+      "code": "POINT",
+      "name": "Sample Points",
+      "symbol": "pt",
+      "baseCode": "CAD",
+      "market": "synthetic",
+      "decimalPlace": 4,
+      "decimalPlaceType": 1,
+      "isDefault": false,
+      "isOnline": false
+    }
+  ],
+  "records": [
+    {
+      "sourceId": "record-expense",
+      "accountId": "account-card",
+      "unitId": "CAD",
+      "projectId": "project-trip",
+      "classificationId": "classification-food",
+      "targetId": "",
+      "rawType": 0,
+      "rawEventType": 0,
+      "rawHappenType": 0,
+      "isTransferIn": false,
+      "isEvent": false,
+      "occurredAt": "2026-02-03T20:30:00.000Z",
+      "rawDateString": "2026.02.03-12:30:00",
+      "name": "Sample lunch",
+      "store": "Sample cafe",
+      "description": "Synthetic expense",
+      "price": "20",
+      "fee": "0",
+      "bonus": "0",
+      "total": "20"
+    },
+    {
+      "sourceId": "record-refund",
+      "accountId": "account-card",
+      "unitId": "CAD",
+      "projectId": "project-trip",
+      "classificationId": "classification-food",
+      "targetId": "",
+      "rawType": 9,
+      "rawEventType": 0,
+      "rawHappenType": 0,
+      "isTransferIn": false,
+      "isEvent": false,
+      "occurredAt": "2026-02-04T17:15:00.000Z",
+      "rawDateString": "2026.02.04-09:15:00",
+      "name": "Sample refund",
+      "store": "Sample cafe",
+      "description": "Synthetic refund",
+      "price": "5",
+      "fee": "0",
+      "bonus": "0",
+      "total": "5"
+    },
+    {
+      "sourceId": "record-transfer-out",
+      "accountId": "account-cash",
+      "unitId": "CAD",
+      "projectId": "",
+      "classificationId": "",
+      "targetId": "",
+      "rawType": 2,
+      "rawEventType": 0,
+      "rawHappenType": 0,
+      "isTransferIn": false,
+      "isEvent": false,
+      "occurredAt": "2026-02-06T02:00:00.000Z",
+      "rawDateString": "2026.02.05-18:00:00",
+      "name": "Sample transfer",
+      "store": "",
+      "description": "Synthetic transfer out",
+      "price": "50",
+      "fee": "0",
+      "bonus": "0",
+      "total": "50"
+    },
+    {
+      "sourceId": "record-transfer-in",
+      "accountId": "account-card",
+      "unitId": "CAD",
+      "projectId": "",
+      "classificationId": "",
+      "targetId": "",
+      "rawType": 2,
+      "rawEventType": 0,
+      "rawHappenType": 0,
+      "isTransferIn": true,
+      "isEvent": false,
+      "occurredAt": "2026-02-06T02:01:00.000Z",
+      "rawDateString": "2026.02.05-18:01:00",
+      "name": "Sample transfer",
+      "store": "",
+      "description": "Synthetic transfer in",
+      "price": "50",
+      "fee": "0",
+      "bonus": "0",
+      "total": "50"
+    },
+    {
+      "sourceId": "record-recurring-definition",
+      "accountId": "account-card",
+      "unitId": "CAD",
+      "projectId": "",
+      "classificationId": "classification-food",
+      "targetId": "",
+      "rawType": 0,
+      "rawEventType": 1,
+      "rawHappenType": 2,
+      "isTransferIn": false,
+      "isEvent": true,
+      "occurredAt": "2026-02-07T17:00:00.000Z",
+      "rawDateString": "2026.02.07-09:00:00",
+      "name": "Sample recurring definition",
+      "store": "Sample cafe",
+      "description": "Synthetic schedule definition, not a posting",
+      "price": "20",
+      "fee": "0",
+      "bonus": "0",
+      "total": "20"
+    },
+    {
+      "sourceId": "record-unsupported-type",
+      "accountId": "account-card",
+      "unitId": "CAD",
+      "projectId": "",
+      "classificationId": "",
+      "targetId": "",
+      "rawType": 7,
+      "rawEventType": 0,
+      "rawHappenType": 0,
+      "isTransferIn": false,
+      "isEvent": false,
+      "occurredAt": "2026-02-08T17:00:00.000Z",
+      "rawDateString": "2026.02.08-09:00:00",
+      "name": "Unsupported synthetic type",
+      "store": "",
+      "description": "Must remain an explicit mapping skip",
+      "price": "3",
+      "fee": "0",
+      "bonus": "0",
+      "total": "3"
+    }
+  ],
+  "relationshipEdges": [
+    {
+      "sourceRecordId": "record-refund",
+      "rawField": "refundID",
+      "targetId": "record-expense",
+      "targetKindEvidence": "record",
+      "targetIncluded": true
+    },
+    {
+      "sourceRecordId": "record-transfer-out",
+      "rawField": "transferID",
+      "targetId": "transfer-1",
+      "targetKindEvidence": "transfer",
+      "targetIncluded": false
+    }
+  ],
+  "transfers": [
+    {
+      "sourceId": "transfer-1",
+      "outRecordId": "record-transfer-out",
+      "inRecordId": "record-transfer-in",
+      "exchangeRate": "1"
+    }
+  ],
+  "projects": [
+    {
+      "sourceId": "project-trip",
+      "name": "Sample Trip",
+      "description": "Synthetic bounded project",
+      "startsAt": "2026-02-01T08:00:00.000Z",
+      "endsAt": "2026-02-15T08:00:00.000Z",
+      "isArchived": false
+    }
+  ],
+  "classifications": [{ "sourceId": "classification-food", "categoryId": "category-food" }],
+  "allocationGroups": [
+    {
+      "sourceId": "allocation-group-expense",
+      "recordId": "record-expense",
+      "expectedTotal": "20.00",
+      "allocations": [
+        {
+          "sourceId": "allocation-expense-food",
+          "categoryId": "category-food",
+          "amount": "12.00"
+        },
+        {
+          "sourceId": "allocation-expense-household",
+          "categoryId": "category-household",
+          "amount": "8.00"
+        }
+      ]
+    }
+  ],
+  "categories": [{ "sourceId": "category-food" }, { "sourceId": "category-household" }],
+  "targets": [],
+  "currencyConversions": [
+    {
+      "sourceId": "conversion-point-cad",
+      "baseUnitId": "POINT",
+      "targetUnitId": "CAD",
+      "exchangeRate": "0.01234567"
+    }
+  ],
+  "periods": [
+    {
+      "sourceId": "record-recurring-definition",
+      "rawType": 1,
+      "rawUnit": 2,
+      "times": 1,
+      "count": 0,
+      "startDate": "2026-02-07T17:00:00.000Z",
+      "daysRaw": "",
+      "rawDayAdjustmentPolicy": 0,
+      "holidayTag": ""
+    }
+  ],
+  "tags": [
+    {
+      "sourceId": "tag-dining",
+      "relatedId": "record-expense",
+      "rawType": 0,
+      "text": "Dining",
+      "time": "2026-02-03T20:30:00.000Z"
+    },
+    {
+      "sourceId": "tag-unresolved-group",
+      "relatedId": "group-key-1",
+      "rawType": 0,
+      "text": "Dining",
+      "time": "2026-02-03T20:30:00.000Z"
+    }
+  ],
+  "skipped": { "budgets": "not extracted by design" }
+}

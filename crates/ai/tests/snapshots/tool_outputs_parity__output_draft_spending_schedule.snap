@@ -1,0 +1,55 @@
+---
+source: crates/ai/tests/tool_outputs_parity.rs
+expression: result
+---
+{
+  "ok": {
+    "availableAccounts": [
+      {
+        "currency": "EUR",
+        "id": "acc-2",
+        "name": "Savings"
+      }
+    ],
+    "confirmationRequired": true,
+    "draft": {
+      "endDate": null,
+      "frequency": "monthly",
+      "id": null,
+      "interval": 1,
+      "name": "Monthly rent",
+      "needsReview": false,
+      "predecessorId": null,
+      "reviewReason": null,
+      "sourceRecordId": null,
+      "sourceSystem": null,
+      "startDate": "2026-09-01",
+      "template": {
+        "activities": [
+          {
+            "accountId": "acc-2",
+            "accountName": "Savings",
+            "activityType": "WITHDRAWAL",
+            "amount": "1250.2500",
+            "categoryAssignments": [],
+            "currency": "EUR",
+            "notes": "Representative fixture",
+            "role": "payment",
+            "subtype": null
+          }
+        ],
+        "labelIds": [
+          "housing"
+        ],
+        "memo": null,
+        "title": "Monthly rent"
+      },
+      "timezone": "America/Vancouver"
+    },
+    "validation": {
+      "errors": [],
+      "isValid": true,
+      "missingFields": []
+    }
+  }
+}

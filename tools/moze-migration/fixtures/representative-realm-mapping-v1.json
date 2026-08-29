@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "sourceNamespace": "TEST_REALM",
+  "rawTypes": {
+    "0": {
+      "mode": "fixed",
+      "activityType": "WITHDRAWAL",
+      "subtype": ""
+    },
+    "2": {
+      "mode": "transfer"
+    },
+    "9": {
+      "mode": "fixed",
+      "activityType": "CREDIT",
+      "subtype": "REFUND"
+    }
+  },
+  "categoryMappings": {
+    "classification-food": "cat_food_restaurants"
+  }
+}

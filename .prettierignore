@@ -11,6 +11,7 @@
 # Build outputs
 dist/
 coverage/
+tools/moze-realm-inspector/.build/
 
 # Dependencies
 node_modules/

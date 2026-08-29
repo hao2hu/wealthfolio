@@ -39,12 +39,45 @@ export interface NewActivitySplit {
 }
 
 export type CashFlowBucket = "spending" | "income" | "saving" | "neutral";
+export type CashFlowKind =
+  | "expense"
+  | "fee"
+  | "refund"
+  | "income"
+  | "saving"
+  | "internal_transfer"
+  | "ignored";
 export type TransferLinkStatus = "linked" | "unlinked" | "invalid";
 
 export type CashActivityStatusFilter = "all" | "needs_review" | "uncategorized" | "categorized";
 
 export type CashActivitySortField = "date" | "amount";
 export type CashActivitySortDirection = "asc" | "desc";
+
+export interface SpendingRecordContext {
+  id: string;
+  title?: string | null;
+  originalDescription?: string | null;
+  memo?: string | null;
+  occurredAt: string;
+  reviewState: "confirmed" | "needs_review";
+  activityRole:
+    | "payment"
+    | "receipt"
+    | "fee"
+    | "tax"
+    | "discount"
+    | "reward"
+    | "receivable"
+    | "payable"
+    | "transfer_out"
+    | "transfer_in";
+  activityCount: number;
+  merchantId?: string | null;
+  sourceSystem?: string | null;
+  sourceScope?: string | null;
+  sourceRecordId?: string | null;
+}
 
 /** Search request — mirrors `wealthfolio_spending::cash_activities::CashActivitySearchRequest`. */
 export interface CashActivitySearchRequest {
@@ -54,6 +87,7 @@ export interface CashActivitySearchRequest {
   categoryIds?: string[];
   subcategoryIds?: string[];
   eventIds?: string[];
+  labelIds?: string[];
   status?: CashActivityStatusFilter;
   startDate?: string;
   endDate?: string;
@@ -75,15 +109,20 @@ export interface CashActivitySearchRequest {
  */
 export interface CashActivity extends Activity {
   cashFlowBucket: CashFlowBucket;
+  cashFlowKind: CashFlowKind;
   assignments: ActivityTaxonomyAssignment[];
   splits: ActivitySplit[];
   /** Spending event tag from the `activity_events` join. `undefined` when untagged. */
   eventId?: string | null;
   /** Transfer pair validity for effective TRANSFER_IN / TRANSFER_OUT rows. */
   transferLinkStatus?: TransferLinkStatus | null;
+  /** Human-facing parent transaction; this Activity remains the economic fact. */
+  spendingRecord?: SpendingRecordContext | null;
 }
 
 export interface CashActivitySearchResponse {
   items: CashActivity[];
   totalCount: number;
+  transactionCount: number;
+  activityCount: number;
 }

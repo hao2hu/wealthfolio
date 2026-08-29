@@ -286,8 +286,9 @@ async fn mcp_pat_lifecycle() {
 
     let session = mcp_initialize(&server, &pat).await;
 
-    // tools/list -> the read-only catalog: 16 read tools + get_import_mapping
-    // (also activities:read) = 17.
+    // tools/list -> the read-only catalog: 18 read tools + get_import_mapping
+    // (also activities:read) = 19. The spending semantic and upcoming-schedule
+    // tools are read-only and must be visible to this scope set.
     let response = mcp_post(
         &server,
         Some(&pat),
@@ -300,9 +301,15 @@ async fn mcp_pat_lifecycle() {
     let tools = list["result"]["tools"].as_array().unwrap();
     assert_eq!(
         tools.len(),
-        17,
-        "read-only catalog must expose 17 tools (incl. get_import_mapping): {tools:?}"
+        19,
+        "read-only catalog must expose 19 tools (incl. Spending reads and get_import_mapping): {tools:?}"
     );
+    let names: Vec<&str> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"query_spending"));
+    assert!(names.contains(&"list_upcoming_spending_schedules"));
 
     // (h) tools/call succeeds and writes an audit row (awaited before the
     // response returns; the poll just tolerates sink latency).
@@ -448,8 +455,8 @@ async fn mcp_pat_lifecycle() {
 
 /// A write/suggest-scoped token sees the draft, suggest, commit, AND import
 /// tools via `tools/list` — proving scope-gated visibility extends past the
-/// read-only catalog. (Read-only tokens see 17; the full MCP catalog is
-/// 16 read + get_import_mapping + 5 draft/suggest + 3 commit + 2 import = 27.)
+/// read-only catalog. (Read-only tokens see 19; the full MCP catalog is
+/// 18 read + get_import_mapping + 6 draft/suggest + 3 commit + 2 import = 30.)
 #[tokio::test]
 async fn mcp_write_scoped_token_sees_write_tools() {
     let server = spawn_server(true, false).await;
@@ -489,14 +496,18 @@ async fn mcp_write_scoped_token_sees_write_tools() {
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(
         tools.len(),
-        27,
-        "full-scope token must see all 27 tools: {names:?}"
+        30,
+        "full-scope token must see all 30 tools: {names:?}"
     );
     assert!(
         names.contains(&"commit_activity_import"),
         "import tool visible"
     );
     assert!(names.contains(&"record_activity"), "draft tool visible");
+    assert!(
+        names.contains(&"draft_spending_schedule"),
+        "Spending schedule draft tool visible"
+    );
     assert!(
         names.contains(&"prepare_asset_classification"),
         "suggest tool visible"

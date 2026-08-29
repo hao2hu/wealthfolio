@@ -1,0 +1,76 @@
+{
+  "unit": {
+    "code": "POINT",
+    "name": "Representative Points",
+    "symbol": "pt",
+    "kind": "reward",
+    "decimalPlaces": 4,
+    "valuationUnitCode": "CAD",
+    "includeInNetWorth": false
+  },
+  "valuation": {
+    "id": "valuation-point-cad",
+    "fromUnitCode": "POINT",
+    "toUnitCode": "CAD",
+    "rate": "0.01234567",
+    "effectiveAt": "2026-08-01T00:00:00Z",
+    "source": "import",
+    "sourceRecordId": "source-valuation-1"
+  },
+  "label": {
+    "id": "label-trip",
+    "name": "Representative Trip",
+    "description": "Bounded context without a separate event type",
+    "color": "#2563EB",
+    "startsOn": "2026-08-01",
+    "endsOn": "2026-08-31",
+    "sourceSystem": "CSV:REPRESENTATIVE",
+    "sourceRecordId": "source-project-1"
+  },
+  "schedule": {
+    "id": "schedule-rent",
+    "name": "Representative Rent",
+    "timezone": "America/Vancouver",
+    "frequency": "monthly",
+    "interval": 1,
+    "startDate": "2026-09-01",
+    "endDate": null,
+    "template": {
+      "title": "Rent",
+      "memo": "Representative recurring payment",
+      "activities": [
+        {
+          "accountId": "account-cash",
+          "activityType": "WITHDRAWAL",
+          "subtype": null,
+          "amount": "1250.25",
+          "currency": "CAD",
+          "notes": null,
+          "role": "payment",
+          "categoryAssignments": []
+        }
+      ],
+      "labelIds": ["label-home"]
+    },
+    "predecessorId": null,
+    "sourceSystem": "CSV:REPRESENTATIVE",
+    "sourceRecordId": "source-schedule-1",
+    "needsReview": true,
+    "reviewReason": "Confirm imported recurrence semantics"
+  },
+  "semanticRequest": {
+    "period": {
+      "from": "2026-08-01",
+      "to": "2026-08-31",
+      "dateBasis": "occurred"
+    },
+    "filters": {
+      "labelIds": ["label-trip"],
+      "statuses": ["POSTED"]
+    },
+    "metrics": ["netSpending", "transactionCount", "activityCount"],
+    "groupBy": ["label"],
+    "reportingUnit": "CAD",
+    "timezone": "America/Vancouver"
+  }
+}

@@ -269,6 +269,34 @@ pub async fn initialize_context(
         activity_events_repo.clone(),
     ));
 
+    let spending_records_repo: Arc<
+        dyn wealthfolio_spending::records::SpendingRecordRepositoryTrait,
+    > = Arc::new(
+        wealthfolio_storage_sqlite::spending::records::SpendingRecordRepository::new(
+            pool.clone(),
+            writer.clone(),
+        ),
+    );
+    let spending_record_service = Arc::new(
+        wealthfolio_spending::records::SpendingRecordService::new(spending_records_repo.clone()),
+    );
+    let spending_labels_repo: Arc<dyn wealthfolio_spending::labels::SpendingLabelRepositoryTrait> =
+        Arc::new(
+            wealthfolio_storage_sqlite::spending::labels::SpendingLabelRepository::new(
+                pool.clone(),
+                writer.clone(),
+            ),
+        );
+    let spending_label_service = Arc::new(wealthfolio_spending::labels::SpendingLabelService::new(
+        spending_labels_repo.clone(),
+    ));
+    let unit_service = Arc::new(wealthfolio_core::units::UnitService::new(
+        Arc::new(wealthfolio_storage_sqlite::units::UnitRepository::new(
+            pool.clone(),
+            writer.clone(),
+        )),
+        fx_service.clone(),
+    ));
     // Spending: cash_activity_service depends on the activity_repository + spending settings
     //          + the assignments service (so search() can batch-fetch assignments and apply
     //          status/category filters server-side).
@@ -281,6 +309,16 @@ pub async fn initialize_context(
             activity_splits_repo.clone(),
             activity_events_repo.clone(),
             events_service.clone(),
+            spending_records_repo.clone(),
+            spending_labels_repo.clone(),
+        ),
+    );
+    let semantic_spending_service = Arc::new(
+        wealthfolio_spending::semantic::SemanticSpendingService::new(
+            cash_activity_service.clone(),
+            spending_labels_repo.clone(),
+            account_repository.clone(),
+            fx_service.clone(),
         ),
     );
 
@@ -340,6 +378,8 @@ pub async fn initialize_context(
             events_service.clone(),
             fx_service.clone(),
             activity_events_repo.clone(),
+            spending_labels_repo.clone(),
+            spending_records_repo.clone(),
         ));
 
     // Spending: reconciled period insight (powers the Spending Insight dashboard).
@@ -379,6 +419,23 @@ pub async fn initialize_context(
         )
         .with_timezone(timezone.clone())
         .with_event_sink(domain_event_sink.clone()),
+    );
+    let spending_schedule_repo: Arc<
+        dyn wealthfolio_spending::schedules::SpendingScheduleRepositoryTrait,
+    > = Arc::new(
+        wealthfolio_storage_sqlite::spending::schedules::SpendingScheduleRepository::new(
+            pool.clone(),
+            writer.clone(),
+        ),
+    );
+    let spending_schedule_service = Arc::new(
+        wealthfolio_spending::schedules::SpendingScheduleService::new(
+            spending_schedule_repo,
+            activity_service.clone(),
+            spending_records_repo.clone(),
+            spending_labels_repo.clone(),
+            activity_taxonomy_assignment_service.clone(),
+        ),
     );
     let final_cash_migration = run_final_cash_migration(
         settings_service.as_ref(),
@@ -579,6 +636,7 @@ pub async fn initialize_context(
     // Create AI environment and chat service
     let ai_environment = Arc::new(TauriAiEnvironment::new(
         base_currency.clone(),
+        timezone.clone(),
         account_service.clone(),
         activity_service.clone(),
         holdings_service.clone(),
@@ -598,6 +656,8 @@ pub async fn initialize_context(
         net_worth_service.clone(),
         limits_service.clone(),
         cash_activity_service.clone(),
+        semantic_spending_service.clone(),
+        spending_schedule_service.clone(),
         activity_taxonomy_assignment_service.clone(),
         categorization_rules_service.clone(),
     ));
@@ -688,10 +748,15 @@ pub async fn initialize_context(
             portfolio_service,
             spending_settings_service,
             cash_activity_service,
+            spending_record_service,
+            spending_label_service,
+            unit_service,
+            spending_schedule_service,
             categorization_rules_service,
             events_service,
             budget_service,
             spending_analytics_service,
+            semantic_spending_service,
             spending_insight_service,
         },
         event_receiver,

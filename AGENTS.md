@@ -155,10 +155,18 @@ Frontend → Adapter (tauri/web) → Command wrapper
 
 Before completing any task:
 
+- [ ] Format each changed source/document file with its repository formatter
+      (`rustfmt --edition 2021` for Rust; Prettier for TS/TSX/JS/JSX/CSS/MD)
 - [ ] Builds: `pnpm build` or `pnpm tauri dev` or `cargo check`
 - [ ] Tests pass: `pnpm test` and/or `cargo test`
 - [ ] Both desktop and web compile if touching shared code
 - [ ] Changes are minimal and surgical
+
+## Project Skills
+
+Reusable Codex workflows live under `.agents/skills/`. Use a project skill when
+its description matches the task, especially before changing React Effect code
+or running the E2E suite.
 
 ---
 

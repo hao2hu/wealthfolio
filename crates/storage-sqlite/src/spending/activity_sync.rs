@@ -4,7 +4,7 @@ use wealthfolio_core::Result;
 
 use crate::errors::StorageError;
 use crate::schema::activities;
-use crate::sync::should_sync_outbox_for_activity;
+use crate::sync::{is_user_import_source_system, should_sync_outbox_for_activity};
 
 pub(crate) fn should_sync_activity_local_id_outbox(
     conn: &mut SqliteConnection,
@@ -52,7 +52,10 @@ fn is_broker_origin_activity(
         .filter(|value| !value.is_empty())
         .map(|value| value.to_ascii_uppercase());
 
-    if matches!(normalized_source.as_deref(), Some("MANUAL" | "CSV")) {
+    if normalized_source
+        .as_deref()
+        .is_some_and(is_user_import_source_system)
+    {
         return false;
     }
 

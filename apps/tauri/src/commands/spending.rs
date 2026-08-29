@@ -1,16 +1,20 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::context::ServiceContext;
+use chrono::NaiveDate;
 use log::{debug, info, warn};
 use serde::Deserialize;
 use tauri::State;
 use wealthfolio_core::activities::Activity;
+use wealthfolio_core::units::{NewUnit, NewUnitValuation, Unit, UnitValuation};
 use wealthfolio_spending::activity_assignments::{
     ActivityTaxonomyAssignment, BulkCategoryAssignment,
 };
 use wealthfolio_spending::activity_splits::{ActivitySplit, NewActivitySplit};
 use wealthfolio_spending::analytics::{
-    EventSpendingSummary, EventSummariesRequest, MonthlyReport, ReportRequest,
+    EventSpendingSummary, EventSummariesRequest, LabelSpendingSummary, LabelSummariesRequest,
+    MonthlyReport, ReportRequest,
 };
 use wealthfolio_spending::budget::{
     BudgetSnapshot, NewBudgetGroup, NewBudgetRolloverSetting, NewBudgetTarget, UpdateBudgetGroup,
@@ -24,9 +28,351 @@ use wealthfolio_spending::categorization_rules::{
 };
 use wealthfolio_spending::events::{Event, EventType, NewEvent, NewEventType, UpdateEvent};
 use wealthfolio_spending::insight::{SpendingInsight, SpendingInsightRequest};
+use wealthfolio_spending::labels::{
+    NewSpendingLabel, SpendingActivityLabel, SpendingLabel, SpendingLabelAssignmentSource,
+    SpendingLabelReviewState,
+};
+use wealthfolio_spending::records::{
+    NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
+    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
+};
+use wealthfolio_spending::schedules::{
+    NewSpendingSchedule, SpendingSchedule, SpendingScheduleOccurrence, SpendingScheduleStatus,
+};
+use wealthfolio_spending::semantic::{
+    SemanticSpendingServiceTrait, SpendingQueryRequest, SpendingQueryResponse,
+};
 use wealthfolio_spending::settings::{SpendingSettings, SpendingSettingsUpdate};
 
 const MAX_BULK_CATEGORY_ASSIGNMENTS: usize = 1_000;
+
+#[tauri::command]
+pub async fn list_units(
+    include_archived: Option<bool>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<Unit>, String> {
+    state
+        .unit_service()
+        .list(include_archived.unwrap_or(false))
+        .await
+        .map_err(|e| format!("Failed to list units: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_unit(
+    unit: NewUnit,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Unit, String> {
+    state
+        .unit_service()
+        .create(unit)
+        .await
+        .map_err(|e| format!("Failed to create unit: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_unit_valuation(
+    valuation: NewUnitValuation,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<UnitValuation, String> {
+    state
+        .unit_service()
+        .create_valuation(valuation)
+        .await
+        .map_err(|e| format!("Failed to create unit valuation: {e}"))
+}
+
+#[tauri::command]
+pub async fn list_unit_valuations(
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<UnitValuation>, String> {
+    state
+        .unit_service()
+        .list_all_valuations()
+        .await
+        .map_err(|e| format!("Failed to list unit valuations: {e}"))
+}
+
+#[tauri::command]
+pub async fn list_spending_schedules(
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingSchedule>, String> {
+    state
+        .spending_schedule_service()
+        .list()
+        .await
+        .map_err(|e| format!("Failed to list spending schedules: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_spending_schedule(
+    schedule: NewSpendingSchedule,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingSchedule, String> {
+    state
+        .spending_schedule_service()
+        .create(schedule)
+        .await
+        .map_err(|e| format!("Failed to create spending schedule: {e}"))
+}
+
+#[tauri::command]
+pub async fn list_schedule_occurrences(
+    schedule_id: Option<String>,
+    through: Option<NaiveDate>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingScheduleOccurrence>, String> {
+    state
+        .spending_schedule_service()
+        .list_occurrences(schedule_id.as_deref(), through)
+        .await
+        .map_err(|e| format!("Failed to list schedule occurrences: {e}"))
+}
+
+#[tauri::command]
+pub async fn materialize_schedule_occurrences(
+    through: NaiveDate,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingScheduleOccurrence>, String> {
+    state
+        .spending_schedule_service()
+        .materialize_until(through)
+        .await
+        .map_err(|e| format!("Failed to materialize schedule occurrences: {e}"))
+}
+
+#[tauri::command]
+pub async fn generate_schedule_occurrence(
+    id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingScheduleOccurrence, String> {
+    state
+        .spending_schedule_service()
+        .generate_occurrence(&id)
+        .await
+        .map_err(|e| format!("Failed to generate schedule occurrence: {e}"))
+}
+
+#[tauri::command]
+pub async fn skip_schedule_occurrence(
+    id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingScheduleOccurrence, String> {
+    state
+        .spending_schedule_service()
+        .skip_occurrence(&id)
+        .await
+        .map_err(|e| format!("Failed to skip schedule occurrence: {e}"))
+}
+
+#[tauri::command]
+pub async fn set_spending_schedule_status(
+    id: String,
+    status: SpendingScheduleStatus,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingSchedule, String> {
+    state
+        .spending_schedule_service()
+        .set_status(&id, status)
+        .await
+        .map_err(|e| format!("Failed to update spending schedule: {e}"))
+}
+
+#[tauri::command]
+pub async fn link_schedule_occurrence(
+    id: String,
+    record_id: String,
+    overridden: bool,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingScheduleOccurrence, String> {
+    state
+        .spending_schedule_service()
+        .link_existing_record(&id, &record_id, overridden)
+        .await
+        .map_err(|e| format!("Failed to link schedule occurrence: {e}"))
+}
+
+#[tauri::command]
+pub async fn replace_spending_schedule_from(
+    id: String,
+    effective_date: NaiveDate,
+    successor: NewSpendingSchedule,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingSchedule, String> {
+    state
+        .spending_schedule_service()
+        .replace_from(&id, effective_date, successor)
+        .await
+        .map_err(|e| format!("Failed to replace spending schedule: {e}"))
+}
+
+#[tauri::command]
+pub async fn list_spending_labels(
+    include_archived: Option<bool>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingLabel>, String> {
+    state
+        .spending_label_service()
+        .list(include_archived.unwrap_or(false))
+        .await
+        .map_err(|e| format!("Failed to list spending labels: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_spending_label(
+    label: NewSpendingLabel,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingLabel, String> {
+    state
+        .spending_label_service()
+        .create(label)
+        .await
+        .map_err(|e| format!("Failed to create spending label: {e}"))
+}
+
+#[tauri::command]
+pub async fn get_spending_labels_for_activities(
+    activity_ids: Vec<String>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<HashMap<String, Vec<SpendingLabel>>, String> {
+    state
+        .spending_label_service()
+        .list_for_activities(&activity_ids)
+        .await
+        .map_err(|e| format!("Failed to get spending labels for activities: {e}"))
+}
+
+#[tauri::command]
+pub async fn assign_spending_label(
+    activity_id: String,
+    label_id: String,
+    source: SpendingLabelAssignmentSource,
+    confidence: Option<f64>,
+    review_state: SpendingLabelReviewState,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingActivityLabel, String> {
+    state
+        .spending_label_service()
+        .assign(activity_id, label_id, source, confidence, review_state)
+        .await
+        .map_err(|e| format!("Failed to assign spending label: {e}"))
+}
+
+#[tauri::command]
+pub async fn unassign_spending_label(
+    activity_id: String,
+    label_id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<(), String> {
+    state
+        .spending_label_service()
+        .unassign(&activity_id, &label_id)
+        .await
+        .map_err(|e| format!("Failed to unassign spending label: {e}"))
+}
+
+#[tauri::command]
+pub async fn get_spending_record(
+    id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Option<SpendingRecordDetail>, String> {
+    state
+        .spending_record_service()
+        .get(&id)
+        .await
+        .map_err(|e| format!("Failed to get spending record: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_spending_record(
+    record: NewSpendingRecord,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingRecordDetail, String> {
+    state
+        .spending_record_service()
+        .create(record)
+        .await
+        .map_err(|e| format!("Failed to create spending record: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_spending_merchant(
+    canonical_name: String,
+    default_category_id: Option<String>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingMerchant, String> {
+    state
+        .spending_record_service()
+        .create_merchant(canonical_name, default_category_id)
+        .await
+        .map_err(|e| format!("Failed to create spending merchant: {e}"))
+}
+
+#[tauri::command]
+pub async fn add_spending_merchant_alias(
+    merchant_id: String,
+    alias: String,
+    source: SpendingRecordMetadataSource,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingMerchantAlias, String> {
+    state
+        .spending_record_service()
+        .add_merchant_alias(merchant_id, alias, source)
+        .await
+        .map_err(|e| format!("Failed to add spending merchant alias: {e}"))
+}
+
+#[tauri::command]
+pub async fn set_spending_record_merchant(
+    record_id: String,
+    merchant_id: Option<String>,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingRecordDetail, String> {
+    state
+        .spending_record_service()
+        .set_merchant(record_id, merchant_id)
+        .await
+        .map_err(|e| format!("Failed to set spending record merchant: {e}"))
+}
+
+#[tauri::command]
+pub async fn list_spending_record_links(
+    record_id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingRecordLink>, String> {
+    state
+        .spending_record_service()
+        .list_links(&record_id)
+        .await
+        .map_err(|e| format!("Failed to list spending record links: {e}"))
+}
+
+#[tauri::command]
+pub async fn create_spending_record_link(
+    from_record_id: String,
+    to_record_id: String,
+    relationship_type: SpendingRecordLinkType,
+    source: SpendingRecordMetadataSource,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingRecordLink, String> {
+    state
+        .spending_record_service()
+        .create_link(from_record_id, to_record_id, relationship_type, source)
+        .await
+        .map_err(|e| format!("Failed to create spending record link: {e}"))
+}
+
+#[tauri::command]
+pub async fn delete_spending_record_link(
+    id: String,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<(), String> {
+    state
+        .spending_record_service()
+        .delete_link(&id)
+        .await
+        .map_err(|e| format!("Failed to delete spending record link: {e}"))
+}
 
 /// Fire-and-forget auto-categorize for direct (user-initiated) triggers:
 /// settings changes that broaden the spending scope, and rule mutations that
@@ -154,6 +500,8 @@ pub async fn search_cash_activities(
         return Ok(CashActivitySearchResponse {
             items: Vec::new(),
             total_count: 0,
+            transaction_count: 0,
+            activity_count: 0,
         });
     }
     state
@@ -709,6 +1057,24 @@ pub async fn get_spending_report(
 }
 
 #[tauri::command]
+pub async fn query_semantic_spending(
+    mut request: SpendingQueryRequest,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingQueryResponse, String> {
+    if request.reporting_unit.trim().is_empty() {
+        request.reporting_unit = state.get_base_currency();
+    }
+    if request.timezone.trim().is_empty() {
+        request.timezone = state.get_timezone();
+    }
+    state
+        .semantic_spending_service()
+        .query(request)
+        .await
+        .map_err(|error| format!("Failed to query semantic spending: {error}"))
+}
+
+#[tauri::command]
 pub async fn get_spending_insight(
     request: SpendingInsightRequest,
     state: State<'_, Arc<ServiceContext>>,
@@ -720,6 +1086,63 @@ pub async fn get_spending_insight(
         .compute(request, &currency, &timezone)
         .await
         .map_err(|e| format!("Failed to compute spending insight: {}", e))
+}
+
+#[cfg(test)]
+mod transport_contract_tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct RepresentativeSurfaceContract {
+        unit: NewUnit,
+        valuation: NewUnitValuation,
+        label: NewSpendingLabel,
+        schedule: NewSpendingSchedule,
+        semantic_request: SpendingQueryRequest,
+    }
+
+    #[test]
+    fn desktop_transport_accepts_representative_spending_record_contract() {
+        let record: NewSpendingRecord = serde_json::from_str(include_str!(
+            "../../../../crates/spending/tests/fixtures/representative-record-transport-v1.json"
+        ))
+        .expect("representative spending-record desktop contract");
+        assert_eq!(
+            record.id.as_deref(),
+            Some("record-representative-composite")
+        );
+        assert_eq!(record.activities.len(), 2);
+        assert_eq!(record.activities[0].role.as_str(), "payment");
+        assert_eq!(record.activities[1].role.as_str(), "reward");
+        assert_eq!(record.review_state.as_str(), "needs_review");
+        assert_eq!(
+            record.source_record_id.as_deref(),
+            Some("source-composite-1")
+        );
+    }
+
+    #[test]
+    fn desktop_transport_accepts_units_labels_schedules_and_semantic_contracts() {
+        let contract: RepresentativeSurfaceContract = serde_json::from_str(include_str!(
+            "../../../../crates/spending/tests/fixtures/representative-spending-surface-v1.json"
+        ))
+        .expect("representative spending desktop surface contract");
+        assert_eq!(contract.unit.code, "POINT");
+        assert_eq!(contract.unit.decimal_places, 4);
+        assert_eq!(contract.valuation.rate.to_string(), "0.01234567");
+        assert_eq!(
+            contract.label.source_record_id.as_deref(),
+            Some("source-project-1")
+        );
+        assert_eq!(
+            contract.schedule.template.activities[0].amount.to_string(),
+            "1250.25"
+        );
+        assert_eq!(contract.schedule.timezone, "America/Vancouver");
+        assert_eq!(contract.semantic_request.reporting_unit, "CAD");
+        assert_eq!(contract.semantic_request.group_by.len(), 1);
+    }
 }
 
 #[tauri::command]
@@ -741,4 +1164,20 @@ pub async fn get_event_spending_summaries(
         .event_spending_summaries(req, &timezone)
         .await
         .map_err(|e| format!("Failed to compute event spending summaries: {}", e))
+}
+
+#[tauri::command]
+pub async fn get_label_spending_summaries(
+    mut request: LabelSummariesRequest,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<LabelSpendingSummary>, String> {
+    if request.reporting_unit.is_none() {
+        request.reporting_unit = Some(state.get_base_currency());
+    }
+    let timezone = state.get_timezone();
+    state
+        .spending_analytics_service()
+        .label_spending_summaries(request, &timezone)
+        .await
+        .map_err(|e| format!("Failed to compute label spending summaries: {e}"))
 }

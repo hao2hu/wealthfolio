@@ -9,12 +9,12 @@ import {
   createEventType,
   deleteEvent,
   deleteEventType,
-  getEventSpendingSummaries,
   listEventTypes,
   listEvents,
   updateEvent,
   updateEventType,
 } from "../adapters/events";
+import { getLabelSpendingSummaries } from "../adapters/spending-labels";
 import type {
   EventSpendingSummary,
   EventType,
@@ -47,7 +47,26 @@ export function useSpendingEvents() {
 export function useEventSpendingSummaries(request: { startDate: string; endDate: string }) {
   return useQuery<EventSpendingSummary[], Error>({
     queryKey: [QueryKeys.SPENDING_EVENTS, "summaries", request],
-    queryFn: () => getEventSpendingSummaries(request),
+    queryFn: async () => {
+      const labels = await getLabelSpendingSummaries({
+        ...request,
+        datedOnly: true,
+      });
+      return labels.map((label) => ({
+        eventId: label.labelId,
+        eventName: label.labelName,
+        eventTypeId: "label",
+        eventTypeName: "Label",
+        eventTypeColor: label.color ?? null,
+        startDate: label.startsOn!,
+        endDate: label.endsOn!,
+        totalSpending: label.totalSpending,
+        transactionCount: label.recordCount,
+        currency: label.reportingUnit,
+        byCategory: label.byCategory,
+        dailySpending: label.dailySpending,
+      }));
+    },
     staleTime: STALE_TIME,
   });
 }

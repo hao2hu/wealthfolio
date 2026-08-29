@@ -10,4 +10,7 @@ pub mod budget;
 pub mod categorization_rules;
 pub(crate) mod deterministic_ids;
 pub mod events;
+pub mod labels;
+pub mod records;
+pub mod schedules;
 pub mod settings;

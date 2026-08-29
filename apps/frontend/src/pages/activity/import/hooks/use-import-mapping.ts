@@ -247,6 +247,28 @@ const COLUMN_ALIASES: Record<string, string[]> = {
     "subcategory",
     "sub category",
   ],
+  [ImportFormat.SOURCE_SYSTEM]: [
+    "sourcesystem",
+    "source system",
+    "source_system",
+    "source namespace",
+  ],
+  [ImportFormat.SOURCE_RECORD_ID]: [
+    "sourcerecordid",
+    "source record id",
+    "source_record_id",
+    "source id",
+    "transaction id",
+    "record id",
+  ],
+  [ImportFormat.TRANSFER_GROUP_ID]: [
+    "transfergroupid",
+    "transfer group id",
+    "transfer_group_id",
+    "sourcegroupid",
+    "source group id",
+    "source_group_id",
+  ],
 };
 
 const TRANSACTION_COLUMN_ALIASES: Partial<Record<ImportFormat, string[]>> = {

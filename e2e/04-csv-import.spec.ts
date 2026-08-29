@@ -10,6 +10,8 @@ const FIXTURES = path.join(__dirname, "fixtures");
 const HAPPY_PATH_CSV = path.join(FIXTURES, "happy-path-import.csv");
 const SEMICOLON_CSV = path.join(FIXTURES, "semicolon-delimiter.csv");
 const DUPLICATE_CSV = path.join(FIXTURES, "duplicate-detection.csv");
+const SOURCE_TRANSFER_OUT_CSV = path.join(FIXTURES, "source-transfer-out.csv");
+const SOURCE_TRANSFER_IN_CSV = path.join(FIXTURES, "source-transfer-in.csv");
 
 const IMPORT_ACCOUNT = "Import USD Account";
 
@@ -51,6 +53,37 @@ async function proceedThroughImportWizard(page: Page, csvPath: string, accountNa
   await expect(page.getByText("CSV Preview")).toBeVisible({ timeout: 10000 });
 
   return true;
+}
+
+async function completeImport(page: Page, csvPath: string, accountName: string) {
+  await proceedThroughImportWizard(page, csvPath, accountName);
+
+  const configureMapping = page.getByRole("button", { name: /Configure Mapping/i });
+  await expect(configureMapping).toBeEnabled({ timeout: 5000 });
+  await configureMapping.click();
+
+  const reviewTransactions = page.getByRole("button", { name: /Review Transactions/i });
+  if (await reviewTransactions.isVisible().catch(() => false)) {
+    await expect(reviewTransactions).toBeEnabled({ timeout: 10000 });
+    await reviewTransactions.click();
+  } else {
+    const reviewAssets = page.getByRole("button", { name: /Review Assets/i });
+    await expect(reviewAssets).toBeEnabled({ timeout: 10000 });
+    await reviewAssets.click();
+
+    const reviewActivities = page.getByRole("button", { name: /Review Activities/i });
+    await expect(reviewActivities).toBeEnabled({ timeout: 30000 });
+    await reviewActivities.click();
+  }
+
+  const continueToImport = page.getByRole("button", { name: /Continue to Import/i });
+  await expect(continueToImport).toBeEnabled({ timeout: 30000 });
+  await continueToImport.click();
+
+  const importButton = page.getByRole("button", { name: /Import \d+ Activit/i });
+  await expect(importButton).toBeEnabled({ timeout: 10000 });
+  await importButton.click();
+  await expect(page.getByText("Import Complete")).toBeVisible({ timeout: 60000 });
 }
 
 test.describe("CSV Import Wizard", () => {
@@ -302,5 +335,38 @@ test.describe("CSV Import Wizard", () => {
 
     // Should navigate away from import page
     await expect(page).not.toHaveURL(/\/import/, { timeout: 10000 });
+  });
+
+  test("6. Stable source identity groups account-scoped transfer legs and rejects a retry", async () => {
+    test.setTimeout(180000);
+    await loginIfNeeded(page);
+    const sourceAccount = "Source Transfer Cash";
+    const destinationAccount = "Source Transfer Card";
+    await createAccount(page, sourceAccount, "CAD", "Transactions", "Cash");
+    await createAccount(page, destinationAccount, "CAD", "Transactions", "Cash");
+
+    await completeImport(page, SOURCE_TRANSFER_OUT_CSV, sourceAccount);
+    await completeImport(page, SOURCE_TRANSFER_IN_CSV, destinationAccount);
+
+    const recordId = "spending-record:transfer:csv:moze_e2e:transfer-e2e";
+    const response = await page.request.get(
+      `${BASE_URL}/api/v1/spending/records/${encodeURIComponent(recordId)}`,
+    );
+    expect(response.ok()).toBeTruthy();
+    const detail = await response.json();
+    expect(detail.record.id).toBe(recordId);
+    expect(detail.record.sourceSystem).toBe("CSV:MOZE_E2E");
+    expect(detail.activities).toHaveLength(2);
+
+    await completeImport(page, SOURCE_TRANSFER_OUT_CSV, sourceAccount);
+    await expect(page.getByText("Duplicates", { exact: true }).first()).toBeVisible({
+      timeout: 5000,
+    });
+
+    const retryResponse = await page.request.get(
+      `${BASE_URL}/api/v1/spending/records/${encodeURIComponent(recordId)}`,
+    );
+    const retryDetail = await retryResponse.json();
+    expect(retryDetail.activities).toHaveLength(2);
   });
 });

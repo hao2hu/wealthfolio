@@ -11,6 +11,8 @@ import { CategoriesOverviewCard } from "./components/categories-overview-card";
 import { EventTypesOverviewCard } from "./components/event-types-overview-card";
 import { ModuleCard } from "./components/module-card";
 import { RulesOverviewCard } from "./components/rules-overview-card";
+import { UnitsOverviewCard } from "./components/units-overview-card";
+import { SchedulesOverviewCard } from "./components/schedules-overview-card";
 
 export default function SpendingSettingsPage() {
   const { t } = useTranslation();
@@ -59,6 +61,7 @@ export default function SpendingSettingsPage() {
             meta={t("settings:spending.section_sources_meta")}
           >
             <AccountsCard />
+            <UnitsOverviewCard />
             {/* CSV import is a common first-run task — surface it next to the
                 sources selector so a user landing in Settings to set up the
                 tracker can seed historical activities without hunting for the
@@ -98,6 +101,7 @@ export default function SpendingSettingsPage() {
             title={t("settings:spending.section_automation")}
             meta={t("settings:spending.section_automation_meta")}
           >
+            <SchedulesOverviewCard />
             <RulesOverviewCard />
           </Section>
         </>

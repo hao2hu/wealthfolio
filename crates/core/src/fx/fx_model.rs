@@ -92,6 +92,9 @@ pub struct NewExchangeRate {
     #[serde(serialize_with = "decimal_serde::serialize")]
     pub rate: Decimal,
     pub source: String,
+    /// Optional effective timestamp for imported/manual rates. Defaults to now.
+    #[serde(default)]
+    pub effective_at: Option<DateTime<Utc>>,
 }
 
 /// One (currency pair, date) lookup requested as part of a batch.

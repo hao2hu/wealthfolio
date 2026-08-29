@@ -461,7 +461,31 @@ impl FxRepository {
                     .optional()
                     .map_err(StorageError::from)?;
 
-                if let Some(existing_asset) = existing {
+                if let Some(mut existing_asset) = existing {
+                    // A reviewed manual/custom-unit valuation must take
+                    // precedence over an earlier auto-registered Yahoo pair.
+                    // Later generic FX discovery must not downgrade it back to
+                    // a market asset.
+                    if source_owned == DATA_SOURCE_MANUAL
+                        && existing_asset.quote_mode != DATA_SOURCE_MANUAL
+                    {
+                        let manual_asset: InsertableAssetDB =
+                            NewAsset::new_fx_asset(&from_owned, &to_owned, DATA_SOURCE_MANUAL)
+                                .into();
+                        existing_asset.quote_mode = manual_asset.quote_mode;
+                        existing_asset.provider_config = manual_asset.provider_config;
+                        existing_asset.updated_at = manual_asset.updated_at;
+
+                        diesel::update(assets::table.filter(assets::id.eq(&existing_asset.id)))
+                            .set((
+                                assets::quote_mode.eq(&existing_asset.quote_mode),
+                                assets::provider_config.eq(&existing_asset.provider_config),
+                                assets::updated_at.eq(&existing_asset.updated_at),
+                            ))
+                            .execute(tx.conn())
+                            .map_err(StorageError::from)?;
+                        tx.update(&existing_asset)?;
+                    }
                     Ok(existing_asset.id)
                 } else {
                     let new_asset = NewAsset::new_fx_asset(&from_owned, &to_owned, &source_owned);

@@ -885,10 +885,12 @@ mod tests {
                 updated_at: now,
             },
             cash_flow_bucket: CashFlowBucket::Spending,
+            cash_flow_kind: wealthfolio_spending::cash_activities::CashFlowKind::Expense,
             assignments,
             splits: Vec::new(),
             event_id: None,
             transfer_link_status: None,
+            spending_record: None,
         }
     }
 

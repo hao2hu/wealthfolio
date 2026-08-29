@@ -48,6 +48,9 @@ pub const DEFAULT_TOOLS_ALLOWLIST: &[&str] = &[
     "get_portfolios",
     "get_net_worth",
     "get_contribution_limits",
+    "query_spending",
+    "list_upcoming_spending_schedules",
+    "draft_spending_schedule",
 ];
 
 const LEGACY_VISIBLE_DATA_TOOLS: &[&str] = &[
@@ -89,6 +92,9 @@ pub fn normalize_tools_allowlist(tools_allowlist: Option<Vec<String>>) -> Option
     }
 
     if has(&tools, "search_activities") {
+        push_tool_once(&mut tools, "query_spending");
+        push_tool_once(&mut tools, "list_upcoming_spending_schedules");
+        push_tool_once(&mut tools, "draft_spending_schedule");
         push_tool_once(&mut tools, "record_activity");
         push_tool_once(&mut tools, "record_activities");
         push_tool_once(&mut tools, "import_csv");

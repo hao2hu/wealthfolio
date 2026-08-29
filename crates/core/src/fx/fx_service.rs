@@ -201,7 +201,7 @@ impl FxServiceTrait for FxService {
             to_currency: new_rate.to_currency,
             rate: new_rate.rate,
             source: new_rate.source,
-            timestamp: Utc::now(),
+            timestamp: new_rate.effective_at.unwrap_or_else(Utc::now),
         };
 
         // Only MANUAL rates carry a user-supplied value worth persisting. For
@@ -257,6 +257,7 @@ impl FxServiceTrait for FxService {
             to_currency: to.to_string(),
             rate,
             source: DATA_SOURCE_MANUAL.to_string(),
+            effective_at: None,
         };
         self.add_exchange_rate(new_rate).await
     }
@@ -291,7 +292,7 @@ impl FxServiceTrait for FxService {
         to_currency: &str,
         date: NaiveDate,
     ) -> Result<Decimal> {
-        if from_currency.len() != 3 || !from_currency.chars().all(|c| c.is_alphabetic()) {
+        if !crate::units::is_valid_unit_code(from_currency) {
             return Err(FxError::InvalidCurrencyCode(format!(
                 "Invalid currency code: {}",
                 from_currency
@@ -299,7 +300,7 @@ impl FxServiceTrait for FxService {
             .into());
         }
 
-        if to_currency.len() != 3 || !to_currency.chars().all(|c| c.is_alphabetic()) {
+        if !crate::units::is_valid_unit_code(to_currency) {
             return Err(FxError::InvalidCurrencyCode(format!(
                 "Invalid currency code: {}",
                 to_currency
@@ -449,7 +450,7 @@ mod tests {
     use super::*;
     use crate::fx::fx_model::ExchangeRateDateQuery;
     use crate::quotes::Quote;
-    use chrono::NaiveDateTime;
+    use chrono::{DateTime, NaiveDateTime, Utc};
     use rust_decimal::Decimal;
     use std::sync::Mutex;
 
@@ -574,6 +575,7 @@ mod tests {
     async fn add_exchange_rate_manual_persists_quote() {
         let repo = Arc::new(MockFxRepository::default());
         let service = FxService::new(repo.clone());
+        let effective_at = "2024-01-15T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
 
         service
             .add_exchange_rate(NewExchangeRate {
@@ -581,6 +583,7 @@ mod tests {
                 to_currency: "USD".to_string(),
                 rate: Decimal::new(11, 1), // 1.1
                 source: DATA_SOURCE_MANUAL.to_string(),
+                effective_at: Some(effective_at),
             })
             .await
             .unwrap();
@@ -588,6 +591,7 @@ mod tests {
         let saved = repo.saved_rates.lock().unwrap();
         assert_eq!(saved.len(), 1, "manual rate should be persisted as a quote");
         assert_eq!(saved[0].rate, Decimal::new(11, 1));
+        assert_eq!(saved[0].timestamp, effective_at);
     }
 
     #[tokio::test]
@@ -603,6 +607,7 @@ mod tests {
                 to_currency: "USD".to_string(),
                 rate: Decimal::ONE,
                 source: DATA_SOURCE_YAHOO.to_string(),
+                effective_at: None,
             })
             .await
             .unwrap();

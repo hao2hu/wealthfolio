@@ -45,7 +45,8 @@ pub use activity_cash_migration::{
 pub use compiler::{ActivityCompiler, DefaultActivityCompiler};
 pub use csv_parser::{parse_csv, ParseConfig, ParseError, ParsedCsvResult};
 pub use idempotency::{
-    compute_activity_idempotency_key, compute_idempotency_key, generate_manual_idempotency_key,
+    compute_activity_idempotency_key, compute_idempotency_key,
+    compute_source_identity_idempotency_key, generate_manual_idempotency_key,
 };
 pub use import_run_model::{
     ImportRun, ImportRunMode, ImportRunRepositoryTrait, ImportRunStatus, ImportRunSummary,
