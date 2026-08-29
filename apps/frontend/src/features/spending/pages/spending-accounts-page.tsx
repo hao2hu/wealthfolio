@@ -33,6 +33,8 @@ import {
   zonedCalendarDateBoundaryToDate,
 } from "../lib/timezone";
 
+const MISSING_FX_WARNING = "Some exchange rates are missing, so this value may be approximate.";
+
 function currentMonthBounds(timezone?: string) {
   const today = getZonedDateParts(new Date(), timezone);
   const first = { ...today, day: 1 };
@@ -118,6 +120,17 @@ export default function SpendingAccountsPage() {
   const selectedValuation = effectiveSelectedAccount
     ? valuationByAccountId.get(effectiveSelectedAccount.id)
     : undefined;
+  const selectedUnit = effectiveSelectedAccount
+    ? unitsByCode.get(effectiveSelectedAccount.currency.toUpperCase())
+    : undefined;
+  const usesNativeOnlyRewardValue =
+    selectedUnit?.kind === "reward" &&
+    !selectedUnit.includeInNetWorth &&
+    selectedValuation?.fxRateToBase == null;
+  const selectedValuationWarnings =
+    selectedValuation?.warnings.filter(
+      (warning) => !(usesNativeOnlyRewardValue && warning === MISSING_FX_WARNING),
+    ) ?? [];
   const isCreditCard = isLiabilityAccountType(effectiveSelectedAccount?.accountType);
   const selectedBalance = Math.abs(
     selectedValuation?.totalValue ?? effectiveSelectedAccount?.balance ?? 0,
@@ -293,9 +306,14 @@ export default function SpendingAccountsPage() {
                       Credit limit and statement dates are not stored yet.
                     </p>
                   )}
-                  {selectedValuation?.warnings && selectedValuation.warnings.length > 0 && (
+                  {usesNativeOnlyRewardValue && (
+                    <p className="text-muted-foreground mt-3 text-xs">
+                      Shown in native points; no fixed cash value is assumed.
+                    </p>
+                  )}
+                  {selectedValuationWarnings.length > 0 && (
                     <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
-                      {selectedValuation.warnings.join(" · ")}
+                      {selectedValuationWarnings.join(" · ")}
                     </p>
                   )}
                 </section>
