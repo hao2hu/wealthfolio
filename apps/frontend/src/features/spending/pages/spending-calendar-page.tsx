@@ -183,12 +183,16 @@ export default function SpendingCalendarPage() {
                       {day}
                     </span>
                     {count > 0 && (
-                      <div className="bg-muted mt-2 rounded-md px-2 py-1 text-xs">
+                      <Link
+                        to={`/spending/transactions?from=${key}&to=${key}`}
+                        className="bg-muted hover:bg-muted/70 mt-2 block rounded-md px-2 py-1 text-xs transition-colors"
+                        aria-label={`View ${count} posted transaction${count === 1 ? "" : "s"} on ${key}`}
+                      >
                         <span className="sm:hidden">{count} tx</span>
                         <span className="hidden sm:inline">
                           {count} transaction{count === 1 ? "" : "s"}
                         </span>
-                      </div>
+                      </Link>
                     )}
                     {dayOccurrences.length > 0 && (
                       <div

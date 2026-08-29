@@ -2,6 +2,7 @@ import { useAccounts } from "@/hooks/use-accounts";
 import { AccountPurpose, defaultGroupForAccountType } from "@/lib/constants";
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   EmptyPlaceholder,
@@ -54,26 +55,36 @@ export default function SpendingAccountsPage() {
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {selectedAccounts.map((account) => (
-              <Link key={account.id} to={`/accounts/${account.id}`} className="group">
-                <Card className="group-hover:border-foreground/30 h-full transition-colors">
-                  <CardContent className="flex h-full flex-col gap-4 p-5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="bg-muted flex size-10 items-center justify-center rounded-full">
-                        <Icons.Wallet className="size-5" aria-hidden="true" />
-                      </div>
-                      <Badge variant={account.isArchived ? "outline" : "secondary"}>
-                        {account.isArchived ? "Archived" : "Active"}
-                      </Badge>
+              <Card key={account.id} className="h-full">
+                <CardContent className="flex h-full flex-col gap-4 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="bg-muted flex size-10 items-center justify-center rounded-full">
+                      <Icons.Wallet className="size-5" aria-hidden="true" />
                     </div>
-                    <div className="min-w-0">
-                      <h3 className="truncate font-medium">{account.name}</h3>
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        {defaultGroupForAccountType(account.accountType)} · {account.currency}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
+                    <Badge variant={account.isArchived ? "outline" : "secondary"}>
+                      {account.isArchived ? "Archived" : "Active"}
+                    </Badge>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="truncate font-medium">{account.name}</h3>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      {defaultGroupForAccountType(account.accountType)} · {account.currency}
+                    </p>
+                  </div>
+                  <div className="mt-auto flex flex-wrap gap-2">
+                    <Button size="sm" asChild>
+                      <Link
+                        to={`/spending/transactions?accounts=${encodeURIComponent(account.id)}`}
+                      >
+                        Transactions
+                      </Link>
+                    </Button>
+                    <Button size="sm" variant="outline" asChild>
+                      <Link to={`/accounts/${account.id}`}>Account details</Link>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
             ))}
           </div>
         )}
