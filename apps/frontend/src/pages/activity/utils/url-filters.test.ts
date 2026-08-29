@@ -6,6 +6,7 @@ import {
   clearActivityUrlTypeFilters,
   resolveActivityTabFromUrlFilters,
   resolveActivityUrlFilters,
+  spendingTransactionsUrlFromLegacyParams,
 } from "./url-filters";
 
 describe("resolveActivityUrlFilters", () => {
@@ -70,6 +71,17 @@ describe("resolveActivityUrlFilters", () => {
     expect(
       resolveActivityTabFromUrlFilters(new URLSearchParams("types=TRANSFER_IN"), ["cash-1"]),
     ).toBeUndefined();
+  });
+
+  it("moves legacy spending-tab links to the spending workspace without losing filters", () => {
+    expect(
+      spendingTransactionsUrlFromLegacyParams(
+        new URLSearchParams("tab=spending&account=cash-1&status=uncategorized&q=coffee"),
+      ),
+    ).toBe("/spending/transactions?account=cash-1&status=uncategorized&q=coffee");
+    expect(spendingTransactionsUrlFromLegacyParams(new URLSearchParams("tab=spending"))).toBe(
+      "/spending/transactions",
+    );
   });
 
   it("clears broker review filter params without dropping unrelated params", () => {

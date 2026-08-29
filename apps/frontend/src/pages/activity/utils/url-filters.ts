@@ -17,6 +17,13 @@ interface ActivityUrlFilters {
 
 export type ActivityTab = "investments" | "spending";
 
+export function spendingTransactionsUrlFromLegacyParams(searchParams: URLSearchParams): string {
+  const next = new URLSearchParams(searchParams);
+  next.delete("tab");
+  const query = next.toString();
+  return query ? `/spending/transactions?${query}` : "/spending/transactions";
+}
+
 export function resolveActivityUrlFilters(searchParams: URLSearchParams): ActivityUrlFilters {
   const accountId = searchParams.get("account")?.trim();
   const needsReview = searchParams.get("needsReview") === "true";

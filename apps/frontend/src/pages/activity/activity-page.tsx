@@ -23,7 +23,7 @@ import { Button, Icons, Page, PageContent, PageHeader } from "@wealthfolio/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ActivityDataGrid } from "./components/activity-data-grid/activity-data-grid";
 import { ActivityDeleteModal } from "./components/activity-delete-modal";
 import { ActivityForm } from "./components/activity-form";
@@ -42,6 +42,7 @@ import {
   clearActivityUrlFilters,
   resolveActivityTabFromUrlFilters,
   resolveActivityUrlFilters,
+  spendingTransactionsUrlFromLegacyParams,
 } from "./utils/url-filters";
 
 interface ActivityDateRangeFilter {
@@ -861,6 +862,10 @@ const ActivityPage = () => {
       />
     </>
   );
+
+  if (!isSpendingSettingsLoading && isSpendingEnabled && urlTab === "spending") {
+    return <Navigate to={spendingTransactionsUrlFromLegacyParams(searchParams)} replace />;
+  }
 
   // When spending is disabled, keep the classic Activity page header — no pills.
   if (!isSpendingEnabled) {
