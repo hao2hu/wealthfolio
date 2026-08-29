@@ -105,13 +105,14 @@ export function getTransactionTextDisplay(
   const name = nonblank(transaction.title);
   const memo = nonblank(transaction.memo);
   const originalDescription = nonblank(transaction.originalDescription);
-  const notes = memo ?? originalDescription;
+  const usesOriginalDescriptionFallback = memo === null && merchant === null && name === null;
+  const notes = memo ?? (usesOriginalDescriptionFallback ? originalDescription : null);
 
   return {
     merchant,
     name,
     notes: notes === merchant || notes === name ? null : notes,
-    notesAreOriginalDescription: memo === null && originalDescription !== null,
+    notesAreOriginalDescription: usesOriginalDescriptionFallback && originalDescription !== null,
   };
 }
 

@@ -9,6 +9,7 @@ use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 mod neutral;
+mod record_metadata;
 
 const DEFAULT_SAMPLE_LIMIT: usize = 48;
 const DEFAULT_TIMEZONE_CUTOVER: &str = "2021-08-18";
@@ -24,6 +25,9 @@ struct Options {
     timezone_cutover: NaiveDate,
     limit: Option<usize>,
     opening_date: Option<NaiveDate>,
+    apply_record_metadata: bool,
+    base_url: String,
+    commit: bool,
 }
 
 #[derive(Debug)]
@@ -132,6 +136,19 @@ fn main() -> Result<()> {
     let options = parse_options()?;
     match &options.input {
         InputSource::Csv(_) => convert(options),
+        InputSource::Neutral(path) if options.apply_record_metadata => {
+            let mapping = options
+                .mapping
+                .as_deref()
+                .ok_or_else(|| anyhow!("--apply-record-metadata requires --mapping"))?;
+            record_metadata::apply(
+                path,
+                mapping,
+                &options.output,
+                &options.base_url,
+                options.commit,
+            )
+        }
         InputSource::Neutral(path) => neutral::validate_to_directory(
             path,
             &options.output,
@@ -156,6 +173,9 @@ fn parse_options() -> Result<Options> {
         NaiveDate::parse_from_str(DEFAULT_TIMEZONE_CUTOVER, "%Y-%m-%d").unwrap();
     let mut limit = Some(DEFAULT_SAMPLE_LIMIT);
     let mut opening_date = None;
+    let mut apply_record_metadata = false;
+    let mut base_url = "http://127.0.0.1:8088/api/v1".to_string();
+    let mut commit = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--input" => input = args.next().map(PathBuf::from),
@@ -205,9 +225,16 @@ fn parse_options() -> Result<Options> {
                     .context("invalid --opening-date")?,
                 );
             }
+            "--apply-record-metadata" => apply_record_metadata = true,
+            "--base-url" => {
+                base_url = args
+                    .next()
+                    .ok_or_else(|| anyhow!("--base-url requires a URL"))?;
+            }
+            "--commit" => commit = true,
             "--help" | "-h" => {
                 println!(
-                    "moze-migration (--input EXPORT.csv | --neutral-input BUNDLE.json [--evidence-csv EXPORT.csv] [--mapping MAP.json] | --reconciliation-input RESULTS.json) --output DIR [--historical-timezone IANA] [--timezone-cutover YYYY-MM-DD] [--timezone IANA] [--limit N | --all] [--opening-date YYYY-MM-DD]\n\nCSV input defaults to a representative 48-row sample. Local timestamps before the cutover default to Asia/Taipei (UTC+8); timestamps on or after it default to America/Vancouver. Neutral input is validated and emits a review manifest. Optional CSV evidence emits only aggregate raw-type crosswalk counts. A mapping emits existing-import CSV only after structural validation. Reconciliation validates a filled generated template and emits an aggregate-only report. The tool never opens a Wealthfolio database."
+                    "moze-migration (--input EXPORT.csv | --neutral-input BUNDLE.json [--evidence-csv EXPORT.csv] [--mapping MAP.json] [--apply-record-metadata --base-url URL [--commit]] | --reconciliation-input RESULTS.json) --output DIR [--historical-timezone IANA] [--timezone-cutover YYYY-MM-DD] [--timezone IANA] [--limit N | --all] [--opening-date YYYY-MM-DD]\n\nCSV input defaults to a representative 48-row sample. Local timestamps before the cutover default to Asia/Taipei (UTC+8); timestamps on or after it default to America/Vancouver. Neutral input is validated and emits a review manifest. Optional CSV evidence emits only aggregate raw-type crosswalk counts. A mapping emits existing-import CSV only after structural validation. --apply-record-metadata resolves imported records through the Spending API and defaults to a dry run; --commit applies only missing title, memo, and merchant fields. Reconciliation validates a filled generated template and emits an aggregate-only report. The tool never opens a Wealthfolio database."
                 );
                 std::process::exit(0);
             }
@@ -229,6 +256,12 @@ fn parse_options() -> Result<Options> {
     if mapping.is_some() && !matches!(&input, InputSource::Neutral(_)) {
         bail!("--mapping requires --neutral-input");
     }
+    if apply_record_metadata && !matches!(&input, InputSource::Neutral(_)) {
+        bail!("--apply-record-metadata requires --neutral-input");
+    }
+    if commit && !apply_record_metadata {
+        bail!("--commit requires --apply-record-metadata");
+    }
     Ok(Options {
         input,
         output: output.ok_or_else(|| anyhow!("--output is required"))?,
@@ -239,6 +272,9 @@ fn parse_options() -> Result<Options> {
         timezone_cutover,
         limit,
         opening_date,
+        apply_record_metadata,
+        base_url,
+        commit,
     })
 }
 
@@ -632,6 +668,9 @@ mod tests {
             timezone_cutover: NaiveDate::from_ymd_opt(2021, 8, 18).unwrap(),
             limit: Some(48),
             opening_date: None,
+            apply_record_metadata: false,
+            base_url: "http://127.0.0.1:8088/api/v1".to_string(),
+            commit: false,
         })
         .unwrap();
 

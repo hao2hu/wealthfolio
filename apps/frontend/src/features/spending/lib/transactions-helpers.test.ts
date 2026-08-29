@@ -179,6 +179,25 @@ describe("spending transaction helpers", () => {
     });
   });
 
+  it("keeps the raw import out of notes once structured text is available", () => {
+    const transaction: SpendingTransactionSummary = {
+      id: "record-1",
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      reviewState: "confirmed",
+      merchantName: "Sample Cafe",
+      title: "Lunch",
+      originalDescription: "Lunch | Sample Cafe | Source key: source-1",
+      activities: [cashActivity({})],
+    };
+
+    expect(getTransactionTextDisplay(transaction)).toEqual({
+      merchant: "Sample Cafe",
+      name: "Lunch",
+      notes: null,
+      notesAreOriginalDescription: false,
+    });
+  });
+
   it("merges a composite transaction split across API pages", () => {
     const first: SpendingTransactionSummary = {
       id: "record-1",

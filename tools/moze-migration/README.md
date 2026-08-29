@@ -128,6 +128,31 @@ file and follow-up group is accounted for and the failed count is zero. The
 report contains IDs, filenames, import-run IDs, and aggregate counts only; the
 tool still never reads Wealthfolio's database.
 
+### Apply structured record metadata
+
+The generic Activity CSV preserves Moze `name`, `store`, and `description` in
+the immutable imported comment, but it cannot populate SpendingRecord fields.
+After the reviewed CSV files have been committed, resolve their stable source
+identities and preview the structured follow-up through the running Wealthfolio
+API:
+
+```sh
+cargo run --manifest-path tools/moze-migration/Cargo.toml -- \
+  --neutral-input /path/to/realm-representative.json \
+  --mapping /path/to/reviewed-mapping.json \
+  --apply-record-metadata \
+  --base-url http://127.0.0.1:8088/api/v1 \
+  --output /path/to/metadata-dry-run
+```
+
+The aggregate report lists resolved, proposed, ambiguous, and failed counts
+without transaction text or amounts. Add `--commit` only after reviewing the dry
+run. Commit maps Moze `store` to a reusable canonical merchant, `name` to the
+transaction title, and `description` to the memo through existing Spending
+endpoints. It never overwrites a non-empty title, memo, or merchant, and a
+replay therefore proposes no changes. The original imported description remains
+unchanged for provenance.
+
 The approved private representative run imported 65 Activities from 23 account
 files into a fresh Wealthfolio database. A complete replay classified all 65
 rows as duplicates without increasing the persisted count. Its ignored,
