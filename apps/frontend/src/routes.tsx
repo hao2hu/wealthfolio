@@ -45,6 +45,10 @@ import TaxonomiesPage from "./pages/settings/taxonomies/taxonomies-page";
 import ConnectSettingsPage from "./pages/settings/wealthfolio-connect/connect-settings-page";
 import SpendingInsightsPage from "./features/spending/pages/spending-insights-page";
 import SpendingBudgetPage from "./features/spending/pages/spending-budget-page";
+import SpendingOverviewPage from "./features/spending/pages/spending-overview-page";
+import SpendingTransactionsPage from "./features/spending/pages/spending-transactions-page";
+import SpendingAccountsPage from "./features/spending/pages/spending-accounts-page";
+import SpendingCalendarPage from "./features/spending/pages/spending-calendar-page";
 import SpendingSettingsPage from "./pages/settings/spending/spending-settings-page";
 import SpendingSettingsCategoriesPage from "./pages/settings/spending/categories/spending-categories-page";
 import SpendingSettingsEventsPage from "./pages/settings/spending/events/spending-events-page";
@@ -121,6 +125,10 @@ export function AppRoutes() {
           <Route path="goals/new" element={<GoalNewPage />} />
           <Route path="goals/:goalId/guide" element={<GoalRetirementGuidePage />} />
           <Route path="goals/:goalId" element={<GoalDetailPage />} />
+          <Route path="spending" element={<SpendingOverviewPage />} />
+          <Route path="spending/transactions" element={<SpendingTransactionsPage />} />
+          <Route path="spending/accounts" element={<SpendingAccountsPage />} />
+          <Route path="spending/calendar" element={<SpendingCalendarPage />} />
           <Route path="spending/insights" element={<SpendingInsightsPage />} />
           <Route path="spending/budget" element={<SpendingBudgetPage />} />
           {/* Dynamic addon routes */}

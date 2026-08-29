@@ -118,8 +118,8 @@ export function RecentActivityCard({
         <Link
           to={
             uncategorizedCount > 0
-              ? "/activities?tab=spending&status=uncategorized"
-              : "/activities?tab=spending"
+              ? "/spending/transactions?status=uncategorized"
+              : "/spending/transactions"
           }
           className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
         >
@@ -165,10 +165,10 @@ export function RecentActivityCard({
                   key={a.id}
                   to={
                     needsReview && !payee
-                      ? "/activities?tab=spending&status=uncategorized"
+                      ? "/spending/transactions?status=uncategorized"
                       : payee
-                        ? `/activities?tab=spending&q=${encodeURIComponent(payee)}`
-                        : "/activities?tab=spending"
+                        ? `/spending/transactions?q=${encodeURIComponent(payee)}`
+                        : "/spending/transactions"
                   }
                   className="hover:bg-muted/40 flex items-center gap-2.5 rounded-md py-1.5 transition-colors"
                 >

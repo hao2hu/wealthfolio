@@ -993,7 +993,7 @@ export default function SpendingTabContent() {
                       data) as (typeof barData)[number];
                     if (!entry || entry.future || entry.value <= 0) return;
                     const { from, to } = barKeyToRange(entry.key, granularity);
-                    navigate(`/activities?tab=spending&from=${from}&to=${to}`);
+                    navigate(`/spending/transactions?from=${from}&to=${to}`);
                   }}
                 >
                   {barData.map((entry, i) => (
@@ -1253,10 +1253,10 @@ interface CategoryRow {
  * would match nothing and render an empty list.
  */
 function spendingActivityHref(id: string, savingsHref?: string): string {
-  if (id === SAVINGS_ROW_ID) return savingsHref ?? "/activities?tab=spending";
+  if (id === SAVINGS_ROW_ID) return savingsHref ?? "/spending/transactions";
   return id === "__uncategorized__"
-    ? "/activities?tab=spending&status=uncategorized"
-    : `/activities?tab=spending&category=${id}`;
+    ? "/spending/transactions?status=uncategorized"
+    : `/spending/transactions?category=${id}`;
 }
 
 function WhereItWentEmptyState({ hasNoIncludedAccounts }: { hasNoIncludedAccounts: boolean }) {
@@ -1729,7 +1729,7 @@ function CategoryRankedBar({
         })}
         {uncategorizedAmount > 0.01 && (
           <Link
-            to="/activities?tab=spending&status=uncategorized"
+            to="/spending/transactions?status=uncategorized"
             className="border-border/60 hover:bg-muted/40 mt-1 flex items-center gap-2.5 rounded-md border border-dashed px-2 py-1.5 transition-colors"
           >
             <Icons.AlertCircle className="text-muted-foreground h-3 w-3 shrink-0" />

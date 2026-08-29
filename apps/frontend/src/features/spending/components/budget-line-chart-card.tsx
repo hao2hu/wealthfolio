@@ -745,7 +745,7 @@ function BudgetRing({
 
   return (
     <Link
-      to={`/activities?tab=spending&category=${encodeURIComponent(ring.categoryId)}&from=${
+      to={`/spending/transactions?category=${encodeURIComponent(ring.categoryId)}&from=${
         activityRange.from
       }&to=${activityRange.to}`}
       className="hover:bg-muted/40 flex w-16 shrink-0 flex-col items-center gap-1 rounded-md px-1 py-1 transition-colors"

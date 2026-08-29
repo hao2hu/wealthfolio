@@ -43,7 +43,7 @@ interface CategoryTransactionsSheetProps {
  * insight range. Header shows aggregate stats; top-level categories also get a
  * subcategory composition strip.
  *
- * When to use this vs. navigating to `/activities?tab=spending&category=…`:
+ * When to use this vs. navigating to `/spending/transactions?category=…`:
  *
  *   • In-context analysis surfaces (Insights stages, category breakdown
  *     tables, sparkline grids on the insights page) → **use this sheet**.
@@ -187,7 +187,7 @@ export function CategoryTransactionsSheet({
   }, [accountById, category, isTopLevel, items, taxonomyCategories, t]);
 
   const transactionsLink = useMemo(() => {
-    if (!category) return "/activities?tab=spending";
+    if (!category) return "/spending/transactions";
     const params = new URLSearchParams();
     params.set("tab", "spending");
     if (category.parentId) {

@@ -24,6 +24,7 @@ import { WhatChangedStage } from "../components/reports/insights/what-changed-st
 import { WhenWhereStage } from "../components/reports/insights/when-where-stage";
 import { WhereIAmStage } from "../components/reports/insights/where-i-am-stage";
 import { SpendingPeriodSelector } from "../components/spending-period-toggle";
+import { SpendingWorkspaceNav } from "../components/spending-workspace-nav";
 import { useCashActivities } from "../hooks/use-cash-activities";
 import { useEventSpendingSummaries } from "../hooks/use-spending-events";
 import { useSpendingInsight } from "../hooks/use-spending-insight";
@@ -442,7 +443,7 @@ export default function SpendingInsightsPage() {
   // Without this, disabling tracking from ModuleCard leaves Insights live and
   // continues rendering numbers the user explicitly opted out of seeing.
   if (!settingsLoading && !isEnabled) {
-    return <Navigate to="/dashboard?tab=spending" replace />;
+    return <Navigate to="/spending" replace />;
   }
 
   const periodToggle = (
@@ -462,11 +463,12 @@ export default function SpendingInsightsPage() {
         heading={isMobile ? undefined : t("spending:insightsPage.heading")}
         onBack={() => {
           if (window.history.length > 1) navigate(-1);
-          else navigate("/dashboard?tab=spending");
+          else navigate("/spending");
         }}
         actions={periodToggle}
       />
       <PageContent className="space-y-5">
+        <SpendingWorkspaceNav />
         <StageNav stage={stage} onStageChange={setStageAndUrl} />
 
         {insight?.foreignCurrencies && insight.foreignCurrencies.length > 0 && (

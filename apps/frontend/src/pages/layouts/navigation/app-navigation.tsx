@@ -3,6 +3,7 @@ import { Icons } from "@wealthfolio/ui/components/ui/icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { getAddonNavPinKey, useAddonNavigationPins } from "./addon-navigation-pins";
+import { useSpendingSettings } from "@/features/spending/hooks/use-spending-settings";
 
 export interface NavLink {
   id?: string;
@@ -83,6 +84,7 @@ function buildStaticNavigation(t: TFunction): NavigationProps {
 
 export function useNavigation() {
   const { t } = useTranslation();
+  const { isEnabled: isSpendingEnabled } = useSpendingSettings();
   const staticNavigation = useMemo(() => buildStaticNavigation(t), [t]);
   const [dynamicItems, setDynamicItems] = useState<NavigationProps["addons"]>([]);
   const { hasConfiguredAddonPins, pinnedAddonIdSet, setAddonPinned, setPinnedAddonIds } =
@@ -106,9 +108,16 @@ export function useNavigation() {
     };
   }, []);
 
-  // Spending lives entirely on the dashboard tab (and its deep-linked pages);
-  // no top-level nav entry. Combine static navigation items with addons.
   const primary = [...staticNavigation.primary];
+  if (isSpendingEnabled) {
+    primary.splice(4, 0, {
+      icon: <Icons.HandCoins className="size-6" />,
+      title: t("dashboard:tabs.spending"),
+      href: "/spending",
+      keywords: ["spending", "transactions", "accounts", "calendar"],
+      label: "Spending workspace",
+    });
+  }
   const addons = useMemo(() => dynamicItems ?? [], [dynamicItems]);
 
   useEffect(() => {
