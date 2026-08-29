@@ -43,6 +43,10 @@ export async function createSpendingMerchant(
   });
 }
 
+export async function listSpendingMerchants(): Promise<SpendingMerchant[]> {
+  return invoke<SpendingMerchant[]>("list_spending_merchants");
+}
+
 export async function addSpendingMerchantAlias(
   merchantId: string,
   alias: string,

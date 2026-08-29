@@ -822,6 +822,18 @@ impl SpendingRecordRepositoryTrait for SpendingRecordRepository {
         let row = self
             .writer
             .exec_tx(move |tx| {
+                if let Some(existing) = spending_merchants::table
+                    .load::<SpendingMerchantDB>(tx.conn())
+                    .map_err(StorageError::from)?
+                    .into_iter()
+                    .find(|merchant| {
+                        merchant
+                            .canonical_name
+                            .eq_ignore_ascii_case(&canonical_name)
+                    })
+                {
+                    return Ok(existing);
+                }
                 let now = Utc::now().to_rfc3339();
                 let row = NewSpendingMerchantDB {
                     id: Uuid::now_v7().to_string(),
@@ -844,6 +856,20 @@ impl SpendingRecordRepositoryTrait for SpendingRecordRepository {
             .await
             .map_err(|error| anyhow::anyhow!(error))?;
         SpendingMerchant::try_from(row)
+    }
+
+    async fn list_merchants(&self) -> Result<Vec<SpendingMerchant>> {
+        let rows = self
+            .writer
+            .exec(|conn| {
+                Ok(spending_merchants::table
+                    .order(spending_merchants::canonical_name.asc())
+                    .load::<SpendingMerchantDB>(conn)
+                    .map_err(StorageError::from)?)
+            })
+            .await
+            .map_err(|error| anyhow::anyhow!(error))?;
+        rows.into_iter().map(SpendingMerchant::try_from).collect()
     }
 
     async fn add_merchant_alias(
@@ -1537,6 +1563,15 @@ mod tests {
             .create_merchant("Sample Shop".to_string(), None)
             .await
             .expect("create merchant");
+        let duplicate = service
+            .create_merchant(" sample shop ".to_string(), None)
+            .await
+            .expect("reuse merchant");
+        assert_eq!(duplicate.id, merchant.id);
+        assert_eq!(
+            service.list_merchants().await.expect("list merchants"),
+            vec![merchant.clone()]
+        );
         let alias = service
             .add_merchant_alias(
                 merchant.id.clone(),

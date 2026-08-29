@@ -9,6 +9,7 @@ export const QueryKeys = {
   // Spending module keys
   SPENDING_SETTINGS: "spending_settings",
   SPENDING_TRANSACTIONS: "spending_transactions",
+  SPENDING_MERCHANTS: "spending_merchants",
   SPENDING_RULES: "spending_rules",
   SPENDING_EVENTS: "spending_events",
   SPENDING_LABELS: "spending_labels",

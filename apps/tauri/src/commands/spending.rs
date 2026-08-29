@@ -322,6 +322,17 @@ pub async fn create_spending_merchant(
 }
 
 #[tauri::command]
+pub async fn list_spending_merchants(
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<Vec<SpendingMerchant>, String> {
+    state
+        .spending_record_service()
+        .list_merchants()
+        .await
+        .map_err(|e| format!("Failed to list spending merchants: {e}"))
+}
+
+#[tauri::command]
 pub async fn add_spending_merchant_alias(
     merchant_id: String,
     alias: String,

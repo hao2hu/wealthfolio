@@ -105,6 +105,7 @@ describe("web spending transport contract", () => {
       "/api/v1/spending/records/record%2F1",
       undefined,
     ],
+    ["list_spending_merchants", undefined, "GET", "/api/v1/spending/merchants", undefined],
     [
       "generate_schedule_occurrence",
       { id: "occurrence/1" },

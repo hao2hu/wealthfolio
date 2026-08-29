@@ -362,6 +362,12 @@ async fn create_spending_merchant(
     ))
 }
 
+async fn list_spending_merchants(
+    State(state): State<Arc<AppState>>,
+) -> ApiResult<Json<Vec<SpendingMerchant>>> {
+    Ok(Json(state.spending_record_service.list_merchants().await?))
+}
+
 async fn add_spending_merchant_alias(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NewMerchantAliasBody>,
@@ -1213,7 +1219,10 @@ pub fn router() -> Router<Arc<AppState>> {
             "/spending/record-links/{id}",
             delete(delete_spending_record_link),
         )
-        .route("/spending/merchants", post(create_spending_merchant))
+        .route(
+            "/spending/merchants",
+            get(list_spending_merchants).post(create_spending_merchant),
+        )
         .route(
             "/spending/merchant-aliases",
             post(add_spending_merchant_alias),

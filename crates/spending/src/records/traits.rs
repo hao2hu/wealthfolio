@@ -20,6 +20,7 @@ pub trait SpendingRecordRepositoryTrait: Send + Sync {
         update: UpdateSpendingRecord,
     ) -> Result<SpendingRecordDetail>;
     async fn backfill_unassigned(&self) -> Result<usize>;
+    async fn list_merchants(&self) -> Result<Vec<SpendingMerchant>>;
     async fn create_merchant(
         &self,
         canonical_name: String,

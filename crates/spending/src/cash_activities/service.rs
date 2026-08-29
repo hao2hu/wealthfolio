@@ -1823,6 +1823,10 @@ mod tests {
             unimplemented!()
         }
 
+        async fn list_merchants(&self) -> Result<Vec<crate::records::SpendingMerchant>> {
+            Ok(Vec::new())
+        }
+
         async fn add_merchant_alias(
             &self,
             _: String,

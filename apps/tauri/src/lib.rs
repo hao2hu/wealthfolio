@@ -480,6 +480,7 @@ pub fn run() {
             commands::spending::assign_spending_label,
             commands::spending::unassign_spending_label,
             commands::spending::create_spending_merchant,
+            commands::spending::list_spending_merchants,
             commands::spending::add_spending_merchant_alias,
             commands::spending::set_spending_record_merchant,
             commands::spending::list_spending_record_links,

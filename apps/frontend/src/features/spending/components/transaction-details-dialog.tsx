@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   Dialog,
@@ -9,6 +9,11 @@ import {
   DialogTitle,
   Input,
   Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Textarea,
 } from "@wealthfolio/ui";
 import { useState } from "react";
@@ -16,13 +21,21 @@ import { toast } from "sonner";
 
 import { QueryKeys } from "@/lib/query-keys";
 
-import { updateSpendingRecord } from "../adapters/spending-records";
+import {
+  createSpendingMerchant,
+  listSpendingMerchants,
+  setSpendingRecordMerchant,
+  updateSpendingRecord,
+} from "../adapters/spending-records";
 import type { SpendingTransactionSummary } from "../types/cash-activity";
 
 interface TransactionDetailsDialogProps {
   transaction: SpendingTransactionSummary | null;
   onOpenChange: (open: boolean) => void;
 }
+
+const NO_MERCHANT = "__none__";
+const NEW_MERCHANT = "__new__";
 
 function TransactionDetailsForm({
   transaction,
@@ -34,14 +47,36 @@ function TransactionDetailsForm({
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(transaction.title ?? "");
   const [memo, setMemo] = useState(transaction.memo ?? "");
+  const [merchantChoice, setMerchantChoice] = useState(transaction.merchantId ?? NO_MERCHANT);
+  const [newMerchantName, setNewMerchantName] = useState("");
+  const merchantsQuery = useQuery({
+    queryKey: [QueryKeys.SPENDING_MERCHANTS],
+    queryFn: listSpendingMerchants,
+  });
   const mutation = useMutation({
-    mutationFn: () =>
-      updateSpendingRecord(transaction.id, {
+    mutationFn: async () => {
+      let merchantId: string | null;
+      if (merchantChoice === NEW_MERCHANT) {
+        const merchant = await createSpendingMerchant(newMerchantName.trim());
+        merchantId = merchant.id;
+      } else {
+        merchantId = merchantChoice === NO_MERCHANT ? null : merchantChoice;
+      }
+
+      if (merchantId !== (transaction.merchantId ?? null)) {
+        await setSpendingRecordMerchant(transaction.id, merchantId);
+      }
+
+      return updateSpendingRecord(transaction.id, {
         title: title.trim() || null,
         memo: memo.trim() || null,
-      }),
+      });
+    },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: [QueryKeys.SPENDING_TRANSACTIONS] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [QueryKeys.SPENDING_TRANSACTIONS] }),
+        queryClient.invalidateQueries({ queryKey: [QueryKeys.SPENDING_MERCHANTS] }),
+      ]);
       toast.success("Transaction details updated.");
       onClose();
     },
@@ -60,15 +95,37 @@ function TransactionDetailsForm({
       <div className="space-y-4 py-2">
         <div className="space-y-2">
           <Label htmlFor="spending-transaction-merchant">Merchant</Label>
-          <Input
-            id="spending-transaction-merchant"
-            value={transaction.merchantName ?? ""}
-            placeholder="No merchant assigned"
-            disabled
-          />
+          <Select value={merchantChoice} onValueChange={setMerchantChoice}>
+            <SelectTrigger id="spending-transaction-merchant">
+              <SelectValue
+                placeholder={merchantsQuery.isLoading ? "Loading merchants…" : "Select merchant"}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_MERCHANT}>No merchant</SelectItem>
+              {merchantsQuery.data?.map((merchant) => (
+                <SelectItem key={merchant.id} value={merchant.id}>
+                  {merchant.canonicalName}
+                </SelectItem>
+              ))}
+              <SelectItem value={NEW_MERCHANT}>Create new merchant…</SelectItem>
+            </SelectContent>
+          </Select>
+          {merchantChoice === NEW_MERCHANT && (
+            <Input
+              aria-label="New merchant name"
+              value={newMerchantName}
+              onChange={(event) => setNewMerchantName(event.target.value)}
+              placeholder="Canonical merchant name"
+              autoFocus
+            />
+          )}
           <p className="text-muted-foreground text-xs">
-            Merchant directory editing will be added separately so aliases stay consistent.
+            Reuse a canonical merchant when possible. The imported description remains unchanged.
           </p>
+          {merchantsQuery.isError && (
+            <p className="text-destructive text-xs">Merchant directory could not be loaded.</p>
+          )}
         </div>
         <div className="space-y-2">
           <Label htmlFor="spending-transaction-title">Name</Label>
@@ -102,7 +159,14 @@ function TransactionDetailsForm({
         <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
-        <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+        <Button
+          onClick={() => mutation.mutate()}
+          disabled={
+            mutation.isPending ||
+            merchantsQuery.isError ||
+            (merchantChoice === NEW_MERCHANT && !newMerchantName.trim())
+          }
+        >
           {mutation.isPending ? "Saving…" : "Save details"}
         </Button>
       </DialogFooter>

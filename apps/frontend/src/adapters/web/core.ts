@@ -233,6 +233,7 @@ export const COMMANDS: CommandMap = {
   assign_spending_label: { method: "POST", path: "/spending/activities" },
   unassign_spending_label: { method: "DELETE", path: "/spending/activities" },
   create_spending_merchant: { method: "POST", path: "/spending/merchants" },
+  list_spending_merchants: { method: "GET", path: "/spending/merchants" },
   add_spending_merchant_alias: { method: "POST", path: "/spending/merchant-aliases" },
   set_spending_record_merchant: { method: "PUT", path: "/spending/records" },
   list_spending_record_links: { method: "GET", path: "/spending/records" },

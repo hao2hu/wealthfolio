@@ -49,6 +49,10 @@ impl SpendingRecordService {
         self.repository.backfill_unassigned().await
     }
 
+    pub async fn list_merchants(&self) -> Result<Vec<SpendingMerchant>> {
+        self.repository.list_merchants().await
+    }
+
     pub async fn create_merchant(
         &self,
         canonical_name: String,
