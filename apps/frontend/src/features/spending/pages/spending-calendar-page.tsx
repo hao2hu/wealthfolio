@@ -2,9 +2,11 @@ import { useSettingsContext } from "@/lib/settings-provider";
 import { cn } from "@/lib/utils";
 import { Button, Icons, Page, PageContent, PageHeader, Skeleton } from "@wealthfolio/ui";
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
 import { SpendingWorkspaceNav } from "../components/spending-workspace-nav";
 import { useCashActivitySearch } from "../hooks/use-cash-activity-search";
+import { useScheduleOccurrences, useSpendingSchedules } from "../hooks/use-spending-schedules";
 import { formatZonedDateKey, localDateBoundaryToISOString } from "../lib/timezone";
 
 const weekdayLabels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -15,6 +17,8 @@ function monthBounds(month: Date, timezone?: string) {
   return {
     startDate: localDateBoundaryToISOString(first, "start", timezone),
     endDate: localDateBoundaryToISOString(last, "end", timezone),
+    firstDateKey: `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-01`,
+    lastDateKey: `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}-${String(last.getDate()).padStart(2, "0")}`,
   };
 }
 
@@ -31,6 +35,23 @@ export default function SpendingCalendarPage() {
     },
     { pageSize: 250 },
   );
+  const { data: schedules = [] } = useSpendingSchedules();
+  const { data: occurrences = [], isLoading: occurrencesLoading } = useScheduleOccurrences(
+    bounds.lastDateKey,
+  );
+  const monthOccurrences = useMemo(
+    () =>
+      occurrences.filter(
+        (occurrence) =>
+          occurrence.scheduledFor >= bounds.firstDateKey &&
+          occurrence.scheduledFor <= bounds.lastDateKey,
+      ),
+    [bounds.firstDateKey, bounds.lastDateKey, occurrences],
+  );
+  const scheduleNameById = useMemo(
+    () => new Map(schedules.map((schedule) => [schedule.id, schedule.name])),
+    [schedules],
+  );
 
   const transactionCountByDay = useMemo(() => {
     const counts = new Map<string, number>();
@@ -40,6 +61,15 @@ export default function SpendingCalendarPage() {
     });
     return counts;
   }, [timezone, transactions]);
+  const occurrencesByDay = useMemo(() => {
+    const grouped = new Map<string, typeof monthOccurrences>();
+    monthOccurrences.forEach((occurrence) => {
+      const items = grouped.get(occurrence.scheduledFor) ?? [];
+      items.push(occurrence);
+      grouped.set(occurrence.scheduledFor, items);
+    });
+    return grouped;
+  }, [monthOccurrences]);
 
   const cells = useMemo(() => {
     const year = month.getFullYear();
@@ -63,7 +93,7 @@ export default function SpendingCalendarPage() {
           <div>
             <h2 className="font-serif text-xl font-medium">{monthLabel}</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              {transactionCount} transaction{transactionCount === 1 ? "" : "s"} this month
+              {transactionCount} posted · {monthOccurrences.length} scheduled
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -93,7 +123,21 @@ export default function SpendingCalendarPage() {
           </div>
         </div>
 
-        {isLoading ? (
+        <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="bg-muted size-2 rounded-full" /> Posted transaction
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="border-primary size-2 rounded-full border border-dashed" /> Scheduled
+            </span>
+          </div>
+          <Link to="/settings/spending/schedules" className="hover:text-foreground hover:underline">
+            Manage recurring schedules
+          </Link>
+        </div>
+
+        {isLoading || occurrencesLoading ? (
           <Skeleton className="h-[34rem] rounded-xl" />
         ) : (
           <div className="overflow-hidden rounded-xl border">
@@ -120,13 +164,14 @@ export default function SpendingCalendarPage() {
                 const date = new Date(month.getFullYear(), month.getMonth(), day);
                 const key = formatZonedDateKey(date, timezone);
                 const count = transactionCountByDay.get(key) ?? 0;
+                const dayOccurrences = occurrencesByDay.get(key) ?? [];
                 const isToday = key === formatZonedDateKey(new Date(), timezone);
                 return (
                   <div
                     key={key}
                     className={cn(
                       "min-h-24 border-b border-r p-2",
-                      count > 0 && "bg-primary/[0.025]",
+                      (count > 0 || dayOccurrences.length > 0) && "bg-primary/[0.025]",
                     )}
                   >
                     <span
@@ -143,6 +188,19 @@ export default function SpendingCalendarPage() {
                         <span className="hidden sm:inline">
                           {count} transaction{count === 1 ? "" : "s"}
                         </span>
+                      </div>
+                    )}
+                    {dayOccurrences.length > 0 && (
+                      <div
+                        className="border-primary/50 text-primary mt-1 truncate rounded-md border border-dashed px-1.5 py-1 text-[10px]"
+                        title={dayOccurrences
+                          .map(
+                            (occurrence) =>
+                              `${scheduleNameById.get(occurrence.scheduleId) ?? "Schedule"} · ${occurrence.status}`,
+                          )
+                          .join("\n")}
+                      >
+                        {dayOccurrences.length} due
                       </div>
                     )}
                   </div>
