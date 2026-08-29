@@ -5,6 +5,7 @@ import { Button, Icons, Page, PageContent, PageHeader, Skeleton } from "@wealthf
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { CalendarNativeSummary } from "../components/calendar-native-summary";
 import { SpendingAmount, TransactionNativeAmounts } from "../components/spending-amount";
 import { SpendingWorkspaceNav } from "../components/spending-workspace-nav";
 import { useCashActivitySearch } from "../hooks/use-cash-activity-search";
@@ -212,6 +213,15 @@ export default function SpendingCalendarPage() {
           </Link>
         </div>
 
+        {!isLoading && !accountsLoading && !unitsLoading && transactions.length > 0 && (
+          <CalendarNativeSummary
+            label={`${monthLabel} cash flow`}
+            transactions={transactions}
+            accounts={accounts}
+            unitsByCode={unitsByCode}
+          />
+        )}
+
         {isLoading || occurrencesLoading || accountsLoading || unitsLoading ? (
           <Skeleton className="h-[34rem] rounded-xl" />
         ) : (
@@ -321,6 +331,13 @@ export default function SpendingCalendarPage() {
               </div>
 
               <div className="max-h-[35rem] space-y-5 overflow-y-auto p-4">
+                <CalendarNativeSummary
+                  label="Day cash flow"
+                  transactions={selectedTransactions}
+                  accounts={accounts}
+                  unitsByCode={unitsByCode}
+                  compact
+                />
                 <section>
                   <div className="mb-2 flex items-center justify-between gap-3">
                     <h4 className="text-sm font-medium">Posted transactions</h4>
