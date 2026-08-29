@@ -8,6 +8,7 @@ import type {
   CashActivitySearchRequest,
   CashActivitySearchResponse,
   CashActivity,
+  SpendingTransactionSummary,
 } from "../types/cash-activity";
 
 const PAGE_SIZE = 50;
@@ -46,12 +47,17 @@ export function useCashActivitySearch(
     () => query.data?.pages.flatMap((p) => p.items) ?? [],
     [query.data],
   );
+  const transactions: SpendingTransactionSummary[] = useMemo(
+    () => query.data?.pages.flatMap((page) => page.transactions) ?? [],
+    [query.data],
+  );
   const totalCount = query.data?.pages[0]?.totalCount ?? 0;
   const transactionCount = query.data?.pages[0]?.transactionCount ?? totalCount;
   const activityCount = query.data?.pages[0]?.activityCount ?? totalCount;
 
   return {
     items,
+    transactions,
     totalCount,
     transactionCount,
     activityCount,

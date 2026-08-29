@@ -1,8 +1,9 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::activity_assignments::ActivityTaxonomyAssignment;
 use crate::activity_splits::ActivitySplit;
-use crate::records::SpendingRecordContext;
+use crate::records::{SpendingRecordContext, SpendingRecordReviewState};
 use wealthfolio_core::activities::Activity;
 
 /// Filter for listing cash activities. All fields optional.
@@ -166,11 +167,35 @@ pub struct CashActivity {
     pub spending_record: Option<SpendingRecordContext>,
 }
 
+/// One human-facing transaction with all of its loaded accounting Activities.
+/// Record metadata is lifted out of the child rows so clients do not regroup or
+/// reconstruct it from Activity notes.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpendingTransactionSummary {
+    pub id: String,
+    pub title: Option<String>,
+    pub original_description: Option<String>,
+    pub memo: Option<String>,
+    pub occurred_at: DateTime<Utc>,
+    pub review_state: SpendingRecordReviewState,
+    pub merchant_id: Option<String>,
+    pub merchant_name: Option<String>,
+    pub source_system: Option<String>,
+    pub source_scope: Option<String>,
+    pub source_record_id: Option<String>,
+    pub activities: Vec<CashActivity>,
+}
+
 /// Paginated response for cash-activity search.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CashActivitySearchResponse {
     pub items: Vec<CashActivity>,
+    /// Record-first projection for new Spending clients. `items` remains during
+    /// the compatibility rollout for Activity-oriented consumers.
+    #[serde(default)]
+    pub transactions: Vec<SpendingTransactionSummary>,
     /// Total rows matching the filters (for pagination UI).
     pub total_count: usize,
     /// Distinct human-facing transactions matching the filters.

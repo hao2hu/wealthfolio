@@ -22,6 +22,7 @@ import {
 } from "../lib/constants";
 import {
   getTransactionDisplay,
+  getTransactionTextDisplay,
   getTransferLinkStatus,
   isTransferCashActivity,
   type TransactionRowVM,
@@ -95,7 +96,10 @@ function TransactionCardImpl({
   const isTransfer = isTransferCashActivity(a);
   const transferLinkStatus = getTransferLinkStatus(a);
   const record = a.spendingRecord;
-  const displayTitle = record?.title ?? a.notes;
+  const { merchant, name, notes, notesAreOriginalDescription } = getTransactionTextDisplay(
+    row.transaction,
+  );
+  const primaryText = merchant ?? name ?? notes;
   const canMarkReimbursement =
     isIncome && !isCreditCardAccountType(account?.accountType) && activityType !== "CREDIT";
   const formattedDate = formatDateTime(a.activityDate, dateFormatting, appTimezone);
@@ -120,7 +124,7 @@ function TransactionCardImpl({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
-              {displayTitle ?? <span className="text-muted-foreground italic">—</span>}
+              {primaryText ?? <span className="text-muted-foreground italic">—</span>}
             </span>
             {record && record.activityCount > 1 && (
               <Badge variant="secondary" className="shrink-0 text-[10px]">
@@ -140,6 +144,19 @@ function TransactionCardImpl({
             {formattedDate.date} {formattedDate.time} · {accountName} ·{" "}
             {getCashActivityLabel(activityType, account?.accountType, a.subtype)}
           </div>
+          {name && name !== primaryText && (
+            <div className="text-foreground mt-1 truncate text-xs">
+              <span className="text-muted-foreground">{t("common:name")}:</span> {name}
+            </div>
+          )}
+          {notes && notes !== primaryText && (
+            <div
+              className="text-muted-foreground mt-0.5 line-clamp-2 text-xs"
+              title={notesAreOriginalDescription ? t("spending:txTab.rawDescription") : undefined}
+            >
+              <span>{t("spending:txTab.notes")}:</span> {notes}
+            </div>
+          )}
         </div>
         <TransactionNativeAmounts
           activities={row.activities}

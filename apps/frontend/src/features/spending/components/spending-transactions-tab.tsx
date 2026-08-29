@@ -63,6 +63,7 @@ import {
   isTransferCashActivity,
   stableArr,
   toRecordRows,
+  toTransactionRows,
   type TransactionRowVM,
 } from "../lib/transactions-helpers";
 import { useCashActivitySearch } from "../hooks/use-cash-activity-search";
@@ -496,6 +497,7 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
 
     const {
       items,
+      transactions,
       totalCount,
       transactionCount,
       isLoading,
@@ -515,8 +517,11 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
     }, [spendingAccounts]);
 
     const rows: TransactionRowVM[] = useMemo(
-      () => toRecordRows(items, allCategories),
-      [items, allCategories],
+      () =>
+        transactions.length > 0
+          ? toTransactionRows(transactions, allCategories)
+          : toRecordRows(items, allCategories),
+      [items, transactions, allCategories],
     );
     const loadedActivityIds = useMemo(() => items.map((item) => item.id), [items]);
     const { data: labelsByActivity = {} } = useActivitySpendingLabels(loadedActivityIds);
@@ -1090,8 +1095,14 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
                   </TableHead>
                   <TableHead className="hidden sm:table-cell">{t("common:date")}</TableHead>
                   <TableHead className="hidden md:table-cell">{t("common:type")}</TableHead>
-                  <TableHead className="hidden lg:table-cell">{t("common:account")}</TableHead>
-                  <TableHead>{t("spending:txTab.nameNotes")}</TableHead>
+                  <TableHead className="hidden xl:table-cell">{t("common:account")}</TableHead>
+                  <TableHead className="hidden lg:table-cell">
+                    {t("spending:txTab.merchant")}
+                  </TableHead>
+                  <TableHead>{t("common:name")}</TableHead>
+                  <TableHead className="hidden xl:table-cell">
+                    {t("spending:txTab.notes")}
+                  </TableHead>
                   <TableHead className="hidden md:table-cell">
                     {t("spending:filters.category")}
                   </TableHead>

@@ -24,6 +24,7 @@ import {
 } from "../lib/constants";
 import {
   getTransactionDisplay,
+  getTransactionTextDisplay,
   getTransferLinkStatus,
   isTransferCashActivity,
   type TransactionRowVM,
@@ -101,7 +102,9 @@ function TransactionRowImpl({
   const isTransfer = isTransferCashActivity(a);
   const transferLinkStatus = getTransferLinkStatus(a);
   const record = a.spendingRecord;
-  const displayTitle = record?.title ?? a.notes;
+  const { merchant, name, notes, notesAreOriginalDescription } = getTransactionTextDisplay(
+    row.transaction,
+  );
   const canMarkReimbursement =
     isIncome && !isCreditCardAccountType(account?.accountType) && activityType !== "CREDIT";
   const formattedDate = formatDateTime(a.activityDate, dateFormatting, appTimezone);
@@ -131,14 +134,19 @@ function TransactionRowImpl({
           {getCashActivityLabel(activityType, account?.accountType, a.subtype)}
         </Badge>
       </TableCell>
-      <TableCell className="hidden text-sm lg:table-cell">
+      <TableCell className="hidden text-sm xl:table-cell">
         <div className="truncate">{accountName}</div>
         <div className="text-muted-foreground text-[10px]">{currencyLabel}</div>
       </TableCell>
-      <TableCell className="text-foreground max-w-[260px] text-sm">
+      <TableCell className="hidden max-w-[180px] text-sm lg:table-cell">
+        <span className="block truncate font-medium">
+          {merchant ?? <span className="text-muted-foreground font-normal italic">—</span>}
+        </span>
+      </TableCell>
+      <TableCell className="text-foreground max-w-[220px] text-sm">
         <div className="flex items-center gap-2">
           <span className="min-w-0 truncate">
-            {displayTitle ?? <span className="text-muted-foreground italic">—</span>}
+            {name ?? <span className="text-muted-foreground italic">—</span>}
           </span>
           {record && record.activityCount > 1 && (
             <Badge variant="secondary" className="shrink-0 text-[10px]">
@@ -154,6 +162,14 @@ function TransactionRowImpl({
         <div className="text-muted-foreground mt-0.5 truncate text-[11px] sm:hidden">
           {formattedDate.date} {formattedDate.time} · {accountName}
         </div>
+      </TableCell>
+      <TableCell className="hidden max-w-[280px] text-sm xl:table-cell">
+        <span
+          className={cn("block truncate", !notes && "text-muted-foreground italic")}
+          title={notesAreOriginalDescription ? t("spending:txTab.rawDescription") : undefined}
+        >
+          {notes ?? "—"}
+        </span>
       </TableCell>
       <TableCell className="hidden md:table-cell">
         {isNeutral ? (

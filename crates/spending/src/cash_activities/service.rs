@@ -16,7 +16,7 @@ use super::{
     model::{
         CashActivity, CashActivityFilter, CashActivitySearchRequest, CashActivitySearchResponse,
         CashActivitySortField, CashActivityStatusFilter, CashFlowBucket, CashFlowKind,
-        SortDirection, TransferLinkStatus,
+        SortDirection, SpendingTransactionSummary, TransferLinkStatus,
     },
     CASH_ACTIVITY_TYPES,
 };
@@ -194,6 +194,7 @@ impl CashActivityService {
         if !s.enabled || s.account_ids.is_empty() {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
+                transactions: Vec::new(),
                 total_count: 0,
                 transaction_count: 0,
                 activity_count: 0,
@@ -205,6 +206,7 @@ impl CashActivityService {
         if all_spending_accounts.is_empty() {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
+                transactions: Vec::new(),
                 total_count: 0,
                 transaction_count: 0,
                 activity_count: 0,
@@ -222,6 +224,7 @@ impl CashActivityService {
         if target_accounts.is_empty() {
             return Ok(CashActivitySearchResponse {
                 items: Vec::new(),
+                transactions: Vec::new(),
                 total_count: 0,
                 transaction_count: 0,
                 activity_count: 0,
@@ -488,8 +491,10 @@ impl CashActivityService {
             })
             .collect();
 
+        let transactions = group_transaction_summaries(&items);
         Ok(CashActivitySearchResponse {
             items,
+            transactions,
             total_count,
             transaction_count,
             activity_count: total_count,
@@ -900,6 +905,10 @@ fn group_record_contexts(
                     activity_role: membership.role,
                     activity_count,
                     merchant_id: detail.record.merchant_id.clone(),
+                    merchant_name: detail
+                        .merchant
+                        .as_ref()
+                        .map(|merchant| merchant.canonical_name.clone()),
                     source_system: detail.record.source_system.clone(),
                     source_scope: detail.record.source_scope.clone(),
                     source_record_id: detail.record.source_record_id.clone(),
@@ -908,6 +917,57 @@ fn group_record_contexts(
         }
     }
     contexts
+}
+
+fn group_transaction_summaries(items: &[CashActivity]) -> Vec<SpendingTransactionSummary> {
+    let mut summaries = Vec::<SpendingTransactionSummary>::new();
+    let mut indices = HashMap::<String, usize>::new();
+
+    for item in items {
+        let record = item.spending_record.as_ref();
+        let id = record
+            .map(|record| record.id.clone())
+            .unwrap_or_else(|| item.activity.id.clone());
+        if let Some(index) = indices.get(&id).copied() {
+            summaries[index].activities.push(item.clone());
+            continue;
+        }
+
+        let summary = SpendingTransactionSummary {
+            id: id.clone(),
+            title: record.and_then(|record| record.title.clone()),
+            original_description: record
+                .and_then(|record| record.original_description.clone())
+                .or_else(|| item.activity.notes.clone()),
+            memo: record.and_then(|record| record.memo.clone()),
+            occurred_at: record
+                .map(|record| record.occurred_at)
+                .unwrap_or(item.activity.activity_date),
+            review_state: record.map(|record| record.review_state).unwrap_or_else(|| {
+                if item.activity.needs_review {
+                    crate::records::SpendingRecordReviewState::NeedsReview
+                } else {
+                    crate::records::SpendingRecordReviewState::Confirmed
+                }
+            }),
+            merchant_id: record.and_then(|record| record.merchant_id.clone()),
+            merchant_name: record.and_then(|record| record.merchant_name.clone()),
+            source_system: record
+                .and_then(|record| record.source_system.clone())
+                .or_else(|| item.activity.source_system.clone()),
+            source_scope: record
+                .and_then(|record| record.source_scope.clone())
+                .or_else(|| Some(item.activity.account_id.clone())),
+            source_record_id: record
+                .and_then(|record| record.source_record_id.clone())
+                .or_else(|| item.activity.source_record_id.clone()),
+            activities: vec![item.clone()],
+        };
+        indices.insert(id, summaries.len());
+        summaries.push(summary);
+    }
+
+    summaries
 }
 
 fn retain_classified_cash_activities(
@@ -1938,8 +1998,15 @@ mod tests {
                 review_state: crate::records::SpendingRecordReviewState::Confirmed,
                 created_at: occurred_at,
                 updated_at: occurred_at,
-                merchant_id: None,
+                merchant_id: Some("merchant-1".to_string()),
             },
+            merchant: Some(crate::records::SpendingMerchant {
+                id: "merchant-1".to_string(),
+                canonical_name: "Representative Merchant".to_string(),
+                default_category_id: None,
+                created_at: occurred_at,
+                updated_at: occurred_at,
+            }),
             activities: vec![
                 crate::records::SpendingRecordActivity {
                     activity_id: "transfer-out".to_string(),
@@ -1964,6 +2031,10 @@ mod tests {
         assert_eq!(contexts.len(), 2);
         assert_eq!(contexts["transfer-out"].id, "record-transfer");
         assert_eq!(contexts["transfer-out"].activity_count, 2);
+        assert_eq!(
+            contexts["transfer-out"].merchant_name.as_deref(),
+            Some("Representative Merchant")
+        );
         assert_eq!(
             contexts["transfer-in"].activity_role,
             crate::records::SpendingRecordActivityRole::TransferIn

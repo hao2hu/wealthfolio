@@ -107,6 +107,7 @@ pub struct SpendingRecordActivity {
 pub struct SpendingRecordDetail {
     pub record: SpendingRecord,
     pub activities: Vec<SpendingRecordActivity>,
+    pub merchant: Option<SpendingMerchant>,
 }
 
 /// Record context attached to a child Activity in spending read models.
@@ -122,6 +123,7 @@ pub struct SpendingRecordContext {
     pub activity_role: SpendingRecordActivityRole,
     pub activity_count: usize,
     pub merchant_id: Option<String>,
+    pub merchant_name: Option<String>,
     pub source_system: Option<String>,
     pub source_scope: Option<String>,
     pub source_record_id: Option<String>,

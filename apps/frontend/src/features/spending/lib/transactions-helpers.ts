@@ -9,6 +9,7 @@ import type {
   ActivitySplit,
   ActivityTaxonomyAssignment,
   CashActivity,
+  SpendingTransactionSummary,
   TransferLinkStatus,
 } from "../types/cash-activity";
 
@@ -36,6 +37,7 @@ const SAVINGS_TAXONOMY = "savings_categories";
  * without re-doing lookups.
  */
 export interface TransactionRowVM {
+  transaction: SpendingTransactionSummary;
   activity: CashActivity;
   /** Activities currently loaded for the same human-facing spending record. */
   activities: CashActivity[];
@@ -53,6 +55,24 @@ export interface TransactionRowVM {
   needsReview: boolean;
 }
 
+function transactionFromActivity(item: CashActivity): SpendingTransactionSummary {
+  const record = item.spendingRecord;
+  return {
+    id: record?.id ?? item.id,
+    title: record?.title ?? null,
+    originalDescription: record?.originalDescription ?? item.notes ?? null,
+    memo: record?.memo ?? null,
+    occurredAt: record?.occurredAt ?? item.activityDate,
+    reviewState: record?.reviewState ?? (item.needsReview ? "needs_review" : "confirmed"),
+    merchantId: record?.merchantId ?? null,
+    merchantName: record?.merchantName ?? null,
+    sourceSystem: record?.sourceSystem ?? item.sourceSystem ?? null,
+    sourceScope: record?.sourceScope ?? item.accountId,
+    sourceRecordId: record?.sourceRecordId ?? item.sourceRecordId ?? null,
+    activities: [item],
+  };
+}
+
 /** Amount sign + flow classification shared by the desktop row and mobile card. */
 export interface TransactionDisplay {
   isOutflow: boolean;
@@ -64,6 +84,35 @@ export interface TransactionDisplay {
   sign: string;
   /** Absolute-safe parsed amount (0 when unparseable). */
   safeAmount: number;
+}
+
+export interface TransactionTextDisplay {
+  merchant: string | null;
+  name: string | null;
+  notes: string | null;
+  notesAreOriginalDescription: boolean;
+}
+
+function nonblank(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
+export function getTransactionTextDisplay(
+  transaction: SpendingTransactionSummary,
+): TransactionTextDisplay {
+  const merchant = nonblank(transaction.merchantName);
+  const name = nonblank(transaction.title);
+  const memo = nonblank(transaction.memo);
+  const originalDescription = nonblank(transaction.originalDescription);
+  const notes = memo ?? originalDescription;
+
+  return {
+    merchant,
+    name,
+    notes: notes === merchant || notes === name ? null : notes,
+    notesAreOriginalDescription: memo === null && originalDescription !== null,
+  };
 }
 
 export function isTransferCashActivity(activity: {
@@ -137,6 +186,7 @@ export function toRowVM(
   const parent = cat?.parentId ? allCategories.get(cat.parentId) : undefined;
 
   return {
+    transaction: transactionFromActivity(item),
     activity: item,
     activities: [item],
     activityIds: [item.id],
@@ -154,6 +204,25 @@ export function toRowVM(
     splitCount: splits.length,
     needsReview: item.needsReview,
   };
+}
+
+/** Convert backend-assembled transactions to row view models without regrouping Activities. */
+export function toTransactionRows(
+  transactions: SpendingTransactionSummary[],
+  allCategories: Map<string, TaxonomyCategory>,
+): TransactionRowVM[] {
+  return transactions.flatMap((transaction) => {
+    const primary = transaction.activities[0];
+    if (!primary) return [];
+    const row = toRowVM(primary, allCategories);
+    row.transaction = transaction;
+    row.activities = transaction.activities;
+    row.activityIds = transaction.activities.map((activity) => activity.id);
+    row.needsReview =
+      transaction.reviewState === "needs_review" ||
+      transaction.activities.some((activity) => activity.needsReview);
+    return [row];
+  });
 }
 
 /**
@@ -177,6 +246,7 @@ export function toRecordRows(
     const existing = rowByRecordId.get(recordId);
     if (existing) {
       existing.activities.push(item);
+      existing.transaction.activities.push(item);
       existing.activityIds.push(item.id);
       existing.needsReview ||= item.needsReview;
       continue;

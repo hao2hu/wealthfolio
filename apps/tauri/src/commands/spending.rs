@@ -499,6 +499,7 @@ pub async fn search_cash_activities(
     if !spending_enabled(&state).await? {
         return Ok(CashActivitySearchResponse {
             items: Vec::new(),
+            transactions: Vec::new(),
             total_count: 0,
             transaction_count: 0,
             activity_count: 0,

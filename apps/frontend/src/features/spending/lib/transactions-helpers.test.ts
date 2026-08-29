@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { CashActivity } from "../types/cash-activity";
+import type { CashActivity, SpendingTransactionSummary } from "../types/cash-activity";
 import {
+  getTransactionTextDisplay,
   getTransferLinkStatus,
   isTransferCashActivity,
   toRecordRows,
   toRowVM,
+  toTransactionRows,
 } from "./transactions-helpers";
 
 function cashActivity(overrides: Partial<CashActivity>): CashActivity {
@@ -134,5 +136,45 @@ describe("spending transaction helpers", () => {
       "checking",
       "savings",
     ]);
+  });
+
+  it("keeps merchant, name, and notes structurally separate", () => {
+    const transaction: SpendingTransactionSummary = {
+      id: "record-1",
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      reviewState: "confirmed",
+      merchantName: "Sample Cafe",
+      title: "Lunch",
+      memo: "Met Alex",
+      originalDescription: "SAMPLE CAFE #42",
+      activities: [cashActivity({})],
+    };
+
+    expect(getTransactionTextDisplay(transaction)).toEqual({
+      merchant: "Sample Cafe",
+      name: "Lunch",
+      notes: "Met Alex",
+      notesAreOriginalDescription: false,
+    });
+    const rows = toTransactionRows([transaction], new Map());
+    expect(rows).toHaveLength(1);
+    expect(rows[0].transaction).toBe(transaction);
+  });
+
+  it("labels original descriptions as a legacy notes fallback", () => {
+    const transaction: SpendingTransactionSummary = {
+      id: "record-1",
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      reviewState: "confirmed",
+      originalDescription: "Imported provider text",
+      activities: [cashActivity({})],
+    };
+
+    expect(getTransactionTextDisplay(transaction)).toEqual({
+      merchant: null,
+      name: null,
+      notes: "Imported provider text",
+      notesAreOriginalDescription: true,
+    });
   });
 });

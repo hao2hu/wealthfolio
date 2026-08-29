@@ -1559,6 +1559,7 @@ impl CashActivityServiceTrait for MockCashActivityService {
         let total_count = items.len();
         Ok(
             wealthfolio_spending::cash_activities::CashActivitySearchResponse {
+                transactions: Vec::new(),
                 items,
                 total_count,
                 transaction_count: total_count,

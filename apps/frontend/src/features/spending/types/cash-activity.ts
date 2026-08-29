@@ -74,6 +74,7 @@ export interface SpendingRecordContext {
     | "transfer_in";
   activityCount: number;
   merchantId?: string | null;
+  merchantName?: string | null;
   sourceSystem?: string | null;
   sourceScope?: string | null;
   sourceRecordId?: string | null;
@@ -120,8 +121,24 @@ export interface CashActivity extends Activity {
   spendingRecord?: SpendingRecordContext | null;
 }
 
+export interface SpendingTransactionSummary {
+  id: string;
+  title?: string | null;
+  originalDescription?: string | null;
+  memo?: string | null;
+  occurredAt: string;
+  reviewState: "confirmed" | "needs_review";
+  merchantId?: string | null;
+  merchantName?: string | null;
+  sourceSystem?: string | null;
+  sourceScope?: string | null;
+  sourceRecordId?: string | null;
+  activities: CashActivity[];
+}
+
 export interface CashActivitySearchResponse {
   items: CashActivity[];
+  transactions: SpendingTransactionSummary[];
   totalCount: number;
   transactionCount: number;
   activityCount: number;

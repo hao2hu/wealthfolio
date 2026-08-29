@@ -603,6 +603,7 @@ mod tests {
                 activity_role: SpendingRecordActivityRole::Payment,
                 activity_count: 2,
                 merchant_id: None,
+                merchant_name: None,
                 source_system: None,
                 source_scope: None,
                 source_record_id: None,

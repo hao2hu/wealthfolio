@@ -1,6 +1,6 @@
 //! SQLite adapter for canonical spending records.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -325,6 +325,25 @@ fn load_details(
         .iter()
         .map(|record| record.id.clone())
         .collect::<Vec<_>>();
+    let merchant_ids = record_rows
+        .iter()
+        .filter_map(|record| record.merchant_id.clone())
+        .collect::<HashSet<_>>();
+    let merchants = if merchant_ids.is_empty() {
+        Vec::new()
+    } else {
+        spending_merchants::table
+            .filter(spending_merchants::id.eq_any(merchant_ids))
+            .load::<SpendingMerchantDB>(conn)
+            .map_err(StorageError::from)?
+    };
+    let mut merchants_by_id = merchants
+        .into_iter()
+        .map(SpendingMerchant::try_from)
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .map(|merchant| (merchant.id.clone(), merchant))
+        .collect::<HashMap<_, _>>();
     let membership_rows = spending_record_activities::table
         .filter(spending_record_activities::record_id.eq_any(&record_ids))
         .order((
@@ -349,7 +368,15 @@ fn load_details(
         .map(|record| {
             let record = SpendingRecord::try_from(record)?;
             let activities = memberships_by_record.remove(&record.id).unwrap_or_default();
-            Ok(SpendingRecordDetail { record, activities })
+            let merchant = record
+                .merchant_id
+                .as_ref()
+                .and_then(|merchant_id| merchants_by_id.remove(merchant_id));
+            Ok(SpendingRecordDetail {
+                record,
+                activities,
+                merchant,
+            })
         })
         .collect()
 }

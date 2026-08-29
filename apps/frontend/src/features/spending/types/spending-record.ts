@@ -45,6 +45,7 @@ export interface SpendingRecordActivity {
 export interface SpendingRecordDetail {
   record: SpendingRecord;
   activities: SpendingRecordActivity[];
+  merchant?: SpendingMerchant | null;
 }
 
 export interface NewSpendingRecord {
