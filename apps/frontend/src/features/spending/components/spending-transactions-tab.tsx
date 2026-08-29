@@ -1134,6 +1134,9 @@ export const SpendingTransactionsTab = forwardRef<SpendingTransactionsTabHandle>
 
         <TransactionDetailsDialog
           transaction={editingDetails?.transaction ?? null}
+          accounts={accounts}
+          unitsByCode={unitsByCode}
+          appTimezone={appTimezone}
           onOpenChange={(open) => {
             if (!open) setEditingDetails(null);
           }}

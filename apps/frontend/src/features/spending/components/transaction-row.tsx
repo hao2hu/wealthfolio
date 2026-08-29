@@ -141,15 +141,25 @@ function TransactionRowImpl({
         <div className="text-muted-foreground text-[10px]">{currencyLabel}</div>
       </TableCell>
       <TableCell className="hidden max-w-[180px] text-sm lg:table-cell">
-        <span className="block truncate font-medium">
+        <button
+          type="button"
+          onClick={() => onEditDetails(row)}
+          className="block w-full truncate text-left font-medium hover:underline"
+          aria-label={`View transaction${merchant ? ` from ${merchant}` : ""}`}
+        >
           {merchant ?? <span className="text-muted-foreground font-normal italic">—</span>}
-        </span>
+        </button>
       </TableCell>
       <TableCell className="text-foreground max-w-[220px] text-sm">
         <div className="flex items-center gap-2">
-          <span className="min-w-0 truncate">
+          <button
+            type="button"
+            onClick={() => onEditDetails(row)}
+            className="min-w-0 truncate text-left hover:underline"
+            aria-label={`View transaction${name ? ` named ${name}` : ""}`}
+          >
             {name ?? <span className="text-muted-foreground italic">—</span>}
-          </span>
+          </button>
           {record && record.activityCount > 1 && (
             <Badge variant="secondary" className="shrink-0 text-[10px]">
               {t("common:globalEvents.activities", { count: record.activityCount })}
@@ -285,7 +295,7 @@ function TransactionRowImpl({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => onEditDetails(row)}>
               <Icons.ReceiptText className="mr-2 h-4 w-4" aria-hidden="true" />
-              Edit transaction details
+              View transaction details
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onEdit(row)}>
               <Icons.Pencil className="mr-2 h-4 w-4" aria-hidden="true" />

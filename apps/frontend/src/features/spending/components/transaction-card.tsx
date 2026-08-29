@@ -125,9 +125,14 @@ function TransactionCardImpl({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-foreground min-w-0 flex-1 truncate text-sm font-medium">
+            <button
+              type="button"
+              onClick={() => onEditDetails(row)}
+              className="text-foreground min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
+              aria-label={`View transaction${primaryText ? ` ${primaryText}` : ""}`}
+            >
               {primaryText ?? <span className="text-muted-foreground italic">—</span>}
-            </span>
+            </button>
             {record && record.activityCount > 1 && (
               <Badge variant="secondary" className="shrink-0 text-[10px]">
                 {t("common:globalEvents.activities", { count: record.activityCount })}
@@ -263,7 +268,7 @@ function TransactionCardImpl({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => onEditDetails(row)}>
               <Icons.ReceiptText className="mr-2 h-4 w-4" aria-hidden="true" />
-              Edit transaction details
+              View transaction details
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => onEdit(row)}>
               <Icons.Pencil className="mr-2 h-4 w-4" aria-hidden="true" />
