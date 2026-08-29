@@ -225,6 +225,31 @@ export function toTransactionRows(
   });
 }
 
+/** Merge record summaries from Activity-paginated API pages without splitting a transaction. */
+export function mergeSpendingTransactionSummaries(
+  transactions: SpendingTransactionSummary[],
+): SpendingTransactionSummary[] {
+  const byId = new Map<string, SpendingTransactionSummary>();
+
+  transactions.forEach((transaction) => {
+    const existing = byId.get(transaction.id);
+    if (!existing) {
+      byId.set(transaction.id, { ...transaction, activities: [...transaction.activities] });
+      return;
+    }
+
+    const existingActivityIds = new Set(existing.activities.map((activity) => activity.id));
+    transaction.activities.forEach((activity) => {
+      if (!existingActivityIds.has(activity.id)) {
+        existing.activities.push(activity);
+        existingActivityIds.add(activity.id);
+      }
+    });
+  });
+
+  return [...byId.values()];
+}
+
 /**
  * Collapse activity search results into one row per canonical SpendingRecord.
  * Singleton activities without record context remain independent rows.

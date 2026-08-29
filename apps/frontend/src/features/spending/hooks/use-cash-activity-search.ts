@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { QueryKeys } from "@/lib/query-keys";
 
 import { searchCashActivities } from "../adapters/cash-activities";
+import { mergeSpendingTransactionSummaries } from "../lib/transactions-helpers";
 import type {
   CashActivitySearchRequest,
   CashActivitySearchResponse,
@@ -48,7 +49,10 @@ export function useCashActivitySearch(
     [query.data],
   );
   const transactions: SpendingTransactionSummary[] = useMemo(
-    () => query.data?.pages.flatMap((page) => page.transactions) ?? [],
+    () =>
+      mergeSpendingTransactionSummaries(
+        query.data?.pages.flatMap((page) => page.transactions) ?? [],
+      ),
     [query.data],
   );
   const totalCount = query.data?.pages[0]?.totalCount ?? 0;

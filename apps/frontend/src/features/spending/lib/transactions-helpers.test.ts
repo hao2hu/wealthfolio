@@ -5,6 +5,7 @@ import {
   getTransactionTextDisplay,
   getTransferLinkStatus,
   isTransferCashActivity,
+  mergeSpendingTransactionSummaries,
   toRecordRows,
   toRowVM,
   toTransactionRows,
@@ -176,5 +177,26 @@ describe("spending transaction helpers", () => {
       notes: "Imported provider text",
       notesAreOriginalDescription: true,
     });
+  });
+
+  it("merges a composite transaction split across API pages", () => {
+    const first: SpendingTransactionSummary = {
+      id: "record-1",
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      reviewState: "confirmed",
+      activities: [cashActivity({ id: "activity-1" })],
+    };
+    const second: SpendingTransactionSummary = {
+      ...first,
+      activities: [cashActivity({ id: "activity-2" })],
+    };
+
+    const merged = mergeSpendingTransactionSummaries([first, second]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0].activities.map((activity) => activity.id)).toEqual([
+      "activity-1",
+      "activity-2",
+    ]);
   });
 });
