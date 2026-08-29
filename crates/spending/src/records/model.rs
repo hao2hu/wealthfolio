@@ -246,3 +246,38 @@ pub struct NewSpendingRecord {
     pub merchant_id: Option<String>,
     pub activities: Vec<NewSpendingRecordActivity>,
 }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateSpendingRecord {
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
+    pub title: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_optional_string")]
+    pub memo: Option<Option<String>>,
+    pub occurred_at: Option<DateTime<Utc>>,
+    pub review_state: Option<SpendingRecordReviewState>,
+}
+
+fn deserialize_optional_string<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    #[test]
+    fn update_record_distinguishes_omitted_and_cleared_text() {
+        let omitted: UpdateSpendingRecord = serde_json::from_value(serde_json::json!({})).unwrap();
+        let cleared: UpdateSpendingRecord =
+            serde_json::from_value(serde_json::json!({ "title": null, "memo": null })).unwrap();
+
+        assert_eq!(omitted.title, None);
+        assert_eq!(omitted.memo, None);
+        assert_eq!(cleared.title, Some(None));
+        assert_eq!(cleared.memo, Some(None));
+    }
+}

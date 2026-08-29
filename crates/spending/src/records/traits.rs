@@ -3,7 +3,7 @@ use async_trait::async_trait;
 
 use super::model::{
     NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
-    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
+    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource, UpdateSpendingRecord,
 };
 
 #[async_trait]
@@ -14,6 +14,11 @@ pub trait SpendingRecordRepositoryTrait: Send + Sync {
         activity_ids: &[String],
     ) -> Result<Vec<SpendingRecordDetail>>;
     async fn create(&self, record: NewSpendingRecord) -> Result<SpendingRecordDetail>;
+    async fn update(
+        &self,
+        id: String,
+        update: UpdateSpendingRecord,
+    ) -> Result<SpendingRecordDetail>;
     async fn backfill_unassigned(&self) -> Result<usize>;
     async fn create_merchant(
         &self,

@@ -460,6 +460,7 @@ pub fn run() {
             commands::spending::set_activity_event,
             commands::spending::get_spending_record,
             commands::spending::create_spending_record,
+            commands::spending::update_spending_record,
             commands::spending::list_spending_labels,
             commands::spending::list_units,
             commands::spending::create_unit,

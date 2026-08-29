@@ -6,7 +6,7 @@ use anyhow::Result;
 use super::{
     NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
     SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
-    SpendingRecordRepositoryTrait,
+    SpendingRecordRepositoryTrait, UpdateSpendingRecord,
 };
 use crate::error::SpendingError;
 
@@ -33,6 +33,16 @@ impl SpendingRecordService {
     pub async fn create(&self, record: NewSpendingRecord) -> Result<SpendingRecordDetail> {
         validate_new_record(&record)?;
         self.repository.create(record).await
+    }
+
+    pub async fn update(
+        &self,
+        id: String,
+        mut update: UpdateSpendingRecord,
+    ) -> Result<SpendingRecordDetail> {
+        update.title = normalize_text_patch(update.title);
+        update.memo = normalize_text_patch(update.memo);
+        self.repository.update(id, update).await
     }
 
     pub async fn backfill_unassigned(&self) -> Result<usize> {
@@ -107,6 +117,15 @@ impl SpendingRecordService {
     pub async fn list_links(&self, record_id: &str) -> Result<Vec<SpendingRecordLink>> {
         self.repository.list_links(record_id).await
     }
+}
+
+fn normalize_text_patch(value: Option<Option<String>>) -> Option<Option<String>> {
+    value.map(|inner| {
+        inner.and_then(|text| {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        })
+    })
 }
 
 pub fn normalize_merchant_alias(value: &str) -> String {

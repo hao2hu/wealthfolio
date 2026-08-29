@@ -1803,6 +1803,14 @@ mod tests {
             unimplemented!()
         }
 
+        async fn update(
+            &self,
+            _: String,
+            _: crate::records::UpdateSpendingRecord,
+        ) -> Result<SpendingRecordDetail> {
+            unimplemented!()
+        }
+
         async fn backfill_unassigned(&self) -> Result<usize> {
             Ok(0)
         }

@@ -11,7 +11,7 @@ pub use model::{
     NewSpendingRecord, NewSpendingRecordActivity, SpendingMerchant, SpendingMerchantAlias,
     SpendingRecord, SpendingRecordActivity, SpendingRecordActivityRole, SpendingRecordContext,
     SpendingRecordDetail, SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
-    SpendingRecordReviewState,
+    SpendingRecordReviewState, UpdateSpendingRecord,
 };
 pub use service::SpendingRecordService;
 pub use traits::SpendingRecordRepositoryTrait;

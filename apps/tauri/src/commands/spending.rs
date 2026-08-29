@@ -34,7 +34,7 @@ use wealthfolio_spending::labels::{
 };
 use wealthfolio_spending::records::{
     NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
-    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
+    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource, UpdateSpendingRecord,
 };
 use wealthfolio_spending::schedules::{
     NewSpendingSchedule, SpendingSchedule, SpendingScheduleOccurrence, SpendingScheduleStatus,
@@ -293,6 +293,19 @@ pub async fn create_spending_record(
         .create(record)
         .await
         .map_err(|e| format!("Failed to create spending record: {e}"))
+}
+
+#[tauri::command]
+pub async fn update_spending_record(
+    id: String,
+    update: UpdateSpendingRecord,
+    state: State<'_, Arc<ServiceContext>>,
+) -> Result<SpendingRecordDetail, String> {
+    state
+        .spending_record_service()
+        .update(id, update)
+        .await
+        .map_err(|e| format!("Failed to update spending record: {e}"))
 }
 
 #[tauri::command]

@@ -22,7 +22,7 @@ use wealthfolio_spending::records::{
     NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecord,
     SpendingRecordActivity, SpendingRecordActivityRole, SpendingRecordDetail, SpendingRecordLink,
     SpendingRecordLinkType, SpendingRecordMetadataSource, SpendingRecordRepositoryTrait,
-    SpendingRecordReviewState,
+    SpendingRecordReviewState, UpdateSpendingRecord,
 };
 
 #[derive(Queryable, Identifiable, Selectable, Serialize, Deserialize, Debug, Clone)]
@@ -749,6 +749,56 @@ impl SpendingRecordRepositoryTrait for SpendingRecordRepository {
             .ok_or_else(|| anyhow::anyhow!("created spending record was not found: {record_id}"))
     }
 
+    async fn update(
+        &self,
+        id: String,
+        update: UpdateSpendingRecord,
+    ) -> Result<SpendingRecordDetail> {
+        let lookup_id = id.clone();
+        self.writer
+            .exec_tx(move |tx| {
+                if let Some(title) = update.title {
+                    diesel::update(spending_records::table.find(&id))
+                        .set(spending_records::title.eq(title))
+                        .execute(tx.conn())
+                        .map_err(StorageError::from)?;
+                }
+                if let Some(memo) = update.memo {
+                    diesel::update(spending_records::table.find(&id))
+                        .set(spending_records::memo.eq(memo))
+                        .execute(tx.conn())
+                        .map_err(StorageError::from)?;
+                }
+                if let Some(occurred_at) = update.occurred_at {
+                    diesel::update(spending_records::table.find(&id))
+                        .set(spending_records::occurred_at.eq(occurred_at.to_rfc3339()))
+                        .execute(tx.conn())
+                        .map_err(StorageError::from)?;
+                }
+                if let Some(review_state) = update.review_state {
+                    diesel::update(spending_records::table.find(&id))
+                        .set(spending_records::review_state.eq(review_state.as_str()))
+                        .execute(tx.conn())
+                        .map_err(StorageError::from)?;
+                }
+                diesel::update(spending_records::table.find(&id))
+                    .set(spending_records::updated_at.eq(Utc::now().to_rfc3339()))
+                    .execute(tx.conn())
+                    .map_err(StorageError::from)?;
+                let stored = spending_records::table
+                    .find(&id)
+                    .first::<SpendingRecordDB>(tx.conn())
+                    .map_err(StorageError::from)?;
+                tx.update(&stored)?;
+                Ok(())
+            })
+            .await
+            .map_err(|error| anyhow::anyhow!(error))?;
+        self.get(&lookup_id)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("spending record was not found: {lookup_id}"))
+    }
+
     async fn backfill_unassigned(&self) -> Result<usize> {
         self.writer
             .exec(move |conn| {
@@ -945,6 +995,7 @@ mod tests {
     use wealthfolio_spending::records::{
         NewSpendingRecordActivity, SpendingRecordActivityRole, SpendingRecordLinkType,
         SpendingRecordMetadataSource, SpendingRecordReviewState, SpendingRecordService,
+        UpdateSpendingRecord,
     };
 
     fn setup_db() -> (Arc<DbPool>, WriteHandle) {
@@ -1287,6 +1338,43 @@ mod tests {
             .expect("sync outbox entities");
         assert!(entities.contains(&"spending_record".to_string()));
         assert!(entities.contains(&"spending_record_activity".to_string()));
+        drop(conn);
+
+        let updated = service
+            .update(
+                "record-composite".to_string(),
+                UpdateSpendingRecord {
+                    title: Some(Some("  Updated purchase  ".to_string())),
+                    memo: Some(Some("  Shared reward redemption  ".to_string())),
+                    review_state: Some(SpendingRecordReviewState::NeedsReview),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.record.title.as_deref(), Some("Updated purchase"));
+        assert_eq!(
+            updated.record.memo.as_deref(),
+            Some("Shared reward redemption")
+        );
+        assert_eq!(
+            updated.record.review_state,
+            SpendingRecordReviewState::NeedsReview
+        );
+
+        let cleared = service
+            .update(
+                "record-composite".to_string(),
+                UpdateSpendingRecord {
+                    title: Some(None),
+                    memo: Some(Some("   ".to_string())),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(cleared.record.title, None);
+        assert_eq!(cleared.record.memo, None);
     }
 
     #[tokio::test]

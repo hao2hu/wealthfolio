@@ -8,6 +8,7 @@ import type {
   SpendingRecordLink,
   SpendingRecordLinkType,
   SpendingRecordMetadataSource,
+  UpdateSpendingRecord,
 } from "../types/spending-record";
 
 export async function getSpendingRecord(id: string): Promise<SpendingRecordDetail | null> {
@@ -23,6 +24,13 @@ export async function createSpendingRecord(
   record: NewSpendingRecord,
 ): Promise<SpendingRecordDetail> {
   return invoke<SpendingRecordDetail>("create_spending_record", { record });
+}
+
+export async function updateSpendingRecord(
+  id: string,
+  update: UpdateSpendingRecord,
+): Promise<SpendingRecordDetail> {
+  return invoke<SpendingRecordDetail>("update_spending_record", { id, update });
 }
 
 export async function createSpendingMerchant(

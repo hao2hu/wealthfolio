@@ -37,7 +37,7 @@ use wealthfolio_spending::labels::{
 };
 use wealthfolio_spending::records::{
     NewSpendingRecord, SpendingMerchant, SpendingMerchantAlias, SpendingRecordDetail,
-    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource,
+    SpendingRecordLink, SpendingRecordLinkType, SpendingRecordMetadataSource, UpdateSpendingRecord,
 };
 use wealthfolio_spending::schedules::{
     NewSpendingSchedule, SpendingSchedule, SpendingScheduleOccurrence, SpendingScheduleStatus,
@@ -338,6 +338,16 @@ async fn create_spending_record(
     Json(record): Json<NewSpendingRecord>,
 ) -> ApiResult<Json<SpendingRecordDetail>> {
     Ok(Json(state.spending_record_service.create(record).await?))
+}
+
+async fn update_spending_record(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(update): Json<UpdateSpendingRecord>,
+) -> ApiResult<Json<SpendingRecordDetail>> {
+    Ok(Json(
+        state.spending_record_service.update(id, update).await?,
+    ))
 }
 
 async fn create_spending_merchant(
@@ -1186,7 +1196,10 @@ pub fn router() -> Router<Arc<AppState>> {
         )
         .route("/spending/cash-activities", get(list_cash_activities))
         .route("/spending/records", post(create_spending_record))
-        .route("/spending/records/{id}", get(get_spending_record))
+        .route(
+            "/spending/records/{id}",
+            get(get_spending_record).put(update_spending_record),
+        )
         .route(
             "/spending/records/{id}/merchant",
             put(set_spending_record_merchant),

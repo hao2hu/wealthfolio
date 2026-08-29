@@ -67,6 +67,13 @@ export interface NewSpendingRecord {
   }[];
 }
 
+export interface UpdateSpendingRecord {
+  title?: string | null;
+  memo?: string | null;
+  occurredAt?: string;
+  reviewState?: SpendingRecordReviewState;
+}
+
 export interface SpendingMerchant {
   id: string;
   canonicalName: string;

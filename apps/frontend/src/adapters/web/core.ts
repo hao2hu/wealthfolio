@@ -207,6 +207,7 @@ export const COMMANDS: CommandMap = {
   search_cash_activities: { method: "POST", path: "/spending/cash-activities/search" },
   get_spending_record: { method: "GET", path: "/spending/records" },
   create_spending_record: { method: "POST", path: "/spending/records" },
+  update_spending_record: { method: "PUT", path: "/spending/records" },
   list_spending_labels: { method: "GET", path: "/spending/labels" },
   list_units: { method: "GET", path: "/spending/units" },
   create_unit: { method: "POST", path: "/spending/units" },
@@ -1423,6 +1424,12 @@ export const invoke = async <T>(command: string, payload?: Record<string, unknow
     case "create_spending_record": {
       const { record } = payload as { record: Record<string, unknown> };
       body = JSON.stringify(record);
+      break;
+    }
+    case "update_spending_record": {
+      const { id, update } = payload as { id: string; update: Record<string, unknown> };
+      url += `/${encodeURIComponent(id)}`;
+      body = JSON.stringify(update);
       break;
     }
     case "list_spending_labels": {
