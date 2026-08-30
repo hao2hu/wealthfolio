@@ -132,6 +132,18 @@ static NSArray *SortedActiveRecords(RLMRealm *realm) {
     return records;
 }
 
+static NSString *AccountGroupName(id record) {
+    id account = NullableValue(record, @"account");
+    id group = account == nil ? nil : NullableValue(account, @"group");
+    return group == nil ? @"" : StringValue(group, @"name");
+}
+
+static BOOL IsSpendingRepresentativeGroup(NSString *groupName) {
+    return [@[
+        @"APP_GROUP_BANK", @"Credit", @"Life", @"Points", @"Procedure", @"Wallet",
+    ] containsObject:groupName];
+}
+
 static NSArray *SelectRecords(RLMRealm *realm,
                               NSUInteger seedLimit,
                               NSMutableSet<NSString *> **selectedIdsResult,
@@ -163,13 +175,29 @@ static NSArray *SelectRecords(RLMRealm *realm,
         @"eventID", @"transferID", @"refundID", @"rewardID",
         @"rewardRecordID", @"relatedID", @"feeID",
     ];
+    NSMutableSet<NSString *> *pointUnitStrata = NSMutableSet.set;
     for (id record in activeRecords) {
+        NSString *accountGroup = AccountGroupName(record);
+        if (!IsSpendingRepresentativeGroup(accountGroup)) continue;
+        NSString *unit = LinkIdentifier(record, @"currency", @"code");
+        NSString *unitStratum = [NSString stringWithFormat:@"unit:%@", unit];
+        if ([accountGroup isEqualToString:@"Points"]) {
+            if (![pointUnitStrata containsObject:unit] && pointUnitStrata.count < 3) {
+                [pointUnitStrata addObject:unit];
+            }
+            unitStratum = [pointUnitStrata containsObject:unit]
+                ? [NSString stringWithFormat:@"points-unit:%@", unit]
+                : @"account-group:Points";
+        }
         NSMutableArray<NSString *> *keys = [@[
             [NSString stringWithFormat:@"type:%@", NullableValue(record, @"type") ?: @0],
             [NSString stringWithFormat:@"event-type:%@", NullableValue(record, @"eventType") ?: @0],
             [NSString stringWithFormat:@"happen-type:%@", NullableValue(record, @"happenType") ?: @0],
-            [NSString stringWithFormat:@"unit:%@", LinkIdentifier(record, @"currency", @"code")],
+            unitStratum,
         ] mutableCopy];
+        if (accountGroup.length > 0) {
+            [keys addObject:[NSString stringWithFormat:@"account-group:%@", accountGroup]];
+        }
         for (NSString *field in relationshipFields) {
             if (StringValue(record, field).length > 0) {
                 [keys addObject:[NSString stringWithFormat:@"relationship:%@", field]];
@@ -185,11 +213,30 @@ static NSArray *SelectRecords(RLMRealm *realm,
             }
         }
         if (addsStratum) AddRecord(record, selected, selectedIds);
-        if (selected.count >= seedLimit) break;
     }
-    for (id record in activeRecords) {
-        if (selected.count >= seedLimit) break;
-        AddRecord(record, selected, selectedIds);
+
+    // Fill any remaining seed budget evenly instead of taking a chronological
+    // block from one busy account. Structural coverage above is never dropped
+    // merely to satisfy the requested seed count.
+    NSMutableDictionary<NSString *, NSNumber *> *selectedPerAccount = NSMutableDictionary.dictionary;
+    for (id record in selected) {
+        NSString *accountId = LinkIdentifier(record, @"account", @"identifier");
+        selectedPerAccount[accountId] = @([selectedPerAccount[accountId] unsignedIntegerValue] + 1);
+    }
+    while (selected.count < seedLimit) {
+        BOOL added = NO;
+        for (id record in activeRecords) {
+            if (!IsSpendingRepresentativeGroup(AccountGroupName(record))) continue;
+            NSString *recordId = StringValue(record, @"identifier");
+            if ([selectedIds containsObject:recordId]) continue;
+            NSString *accountId = LinkIdentifier(record, @"account", @"identifier");
+            if ([selectedPerAccount[accountId] unsignedIntegerValue] >= 2) continue;
+            AddRecord(record, selected, selectedIds);
+            selectedPerAccount[accountId] = @([selectedPerAccount[accountId] unsignedIntegerValue] + 1);
+            added = YES;
+            if (selected.count >= seedLimit) break;
+        }
+        if (!added) break;
     }
     NSUInteger seedCount = selected.count;
 
@@ -209,7 +256,7 @@ static NSArray *SelectRecords(RLMRealm *realm,
             }
         }
         NSArray *related = recordsByRelatedId[StringValue(record, @"relatedID")];
-        for (id member in [related subarrayWithRange:NSMakeRange(0, MIN(8, related.count))]) {
+        for (id member in [related subarrayWithRange:NSMakeRange(0, MIN(2, related.count))]) {
             AddRecord(member, selected, selectedIds);
         }
     }

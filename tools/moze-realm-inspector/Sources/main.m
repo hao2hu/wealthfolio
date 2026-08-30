@@ -45,7 +45,7 @@ int main(int argc, const char *argv[]) {
         BOOL includeSchema = NO;
         BOOL includeMozeUsage = NO;
         NSString *neutralOutputPath = nil;
-        NSUInteger neutralSeedLimit = 48;
+        NSUInteger neutralSeedLimit = 20;
         NSString *sourcePath = nil;
 
         for (int index = 1; index < argc; index++) {

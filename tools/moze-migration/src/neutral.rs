@@ -1685,18 +1685,6 @@ fn build_follow_up_plan(bundle: &NeutralBundle, mapping: &MappingConfig) -> Resu
     let mut labels = Vec::new();
     let mut unresolved_assignments = Vec::new();
 
-    let classification_ids = bundle
-        .classifications
-        .iter()
-        .map(|classification| classification.source_id.as_str())
-        .collect::<HashSet<_>>();
-    for source_classification_id in mapping.category_mappings.keys() {
-        if !classification_ids.contains(source_classification_id.as_str()) {
-            bail!(
-                "category mapping references unknown source classification {source_classification_id}"
-            );
-        }
-    }
     let mut category_assignments = bundle
         .records
         .iter()
@@ -2632,6 +2620,25 @@ mod tests {
         assert_eq!(unresolved.source_id, "record-refund");
         assert_eq!(unresolved.related_id, "record-expense");
         assert!(unresolved.reason.contains("unknown"));
+    }
+
+    #[test]
+    fn accepts_reviewed_category_mapping_supersets_for_representative_subsets() {
+        let fixture = include_bytes!("../fixtures/representative-realm-neutral-v1.json");
+        let bundle: NeutralBundle = serde_json::from_slice(fixture).unwrap();
+        let mapping = MappingConfig {
+            version: 1,
+            source_namespace: "TEST_REALM".to_string(),
+            raw_types: BTreeMap::new(),
+            category_mappings: BTreeMap::from([(
+                "classification-outside-subset".to_string(),
+                "existing-category".to_string(),
+            )]),
+        };
+
+        let plan = build_follow_up_plan(&bundle, &mapping).unwrap();
+
+        assert!(plan.category_assignments.is_empty());
     }
 
     #[test]

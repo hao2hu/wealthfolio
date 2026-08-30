@@ -24,15 +24,17 @@ ignored migration output directory:
 mkdir -p tools/moze-migration/output
 tools/moze-realm-inspector/.build/moze-realm-inspector \
   --extract-neutral tools/moze-migration/output/realm-pilot.json \
-  --limit 48 \
+  --limit 20 \
   /path/to/moze.realm
 ```
 
-The extractor refuses to overwrite an existing output file. The limit is a seed
-limit: direct record targets, transfer counterparts, up to two generated
-schedule occurrences, and bounded related-group examples may increase the final
-record count. Expansion is capped at 256 records and reports whether it was
-truncated.
+The extractor refuses to overwrite an existing output file. The limit is a
+balanced filler target after structural coverage; it is not a quota for every
+currency. Reward currencies share one Points stratum so near-identical point
+records do not dominate the sample. Direct record targets, transfer
+counterparts, up to two generated schedule occurrences, and bounded
+related-group examples may increase the final record count. Expansion is capped
+at 256 records and reports whether it was truncated.
 
 The tool never prints record values. `--moze-usage` adds aggregate event-type
 and record-relationship counts, while `--schema` adds property metadata. Use its

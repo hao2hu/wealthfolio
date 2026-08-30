@@ -1,7 +1,8 @@
 # Step 6: Moze Import and Migration
 
-Status: Generic import provenance and synthetic Realm mapping implemented;
-private evidence mapping and reconciliation pending  
+Status: Generic import provenance, Realm mapping, and representative private
+reconciliation implemented
+
 Depends on: Steps 0-5
 
 ## Objective
@@ -190,8 +191,8 @@ schedule occurrences, labels, warnings, and skipped data.
   are omitted. Realm account `originalAmount` values instead use the account
   creation timestamp. Non-zero values become account-aware deposit/withdrawal
   Activities with subtype `OPENING_BALANCE`, a review note, and a stable
-  account-scoped source ID. The representative Realm sample contains eight such
-  balances and no non-zero balance without a creation timestamp.
+  account-scoped source ID. The balanced representative Realm sample contains
+  five such balances and no non-zero balance without a creation timestamp.
 - The CSV-only converter emits a deterministic `moze-csv-line-N` source ID and
   repeats it in the comment for audit. It distinguishes repeated economic rows
   and makes re-import previews stable, but it is tied to CSV row position and is
@@ -213,10 +214,14 @@ schedule occurrences, labels, warnings, and skipped data.
   writes a version 1 local bundle and refuses to overwrite an existing file.
   Normal schema/usage inspection continues to print no record values.
 - Representative Realm selection is deterministic and stratified across raw
-  record/event/happen types, units, relationship fields, and important flags. A
-  48-record seed is expanded with direct record targets, transfer counterparts,
-  up to two schedule occurrences, and at most eight related-group examples.
-  Expansion is capped at 256 records and discloses truncation.
+  record/event/happen types, spending account groups, relationship fields, and
+  important flags. The requested limit is a balanced filler target after
+  structural coverage, not a hard cap. Reward currencies share a Points stratum,
+  with at most three distinct reward-unit examples, so repeated point activity
+  cannot dominate the sample. The selected records are expanded with direct
+  targets, transfer counterparts, up to two schedule occurrences, and at most
+  two related-group examples. Expansion is capped at 256 records and discloses
+  truncation.
 - The neutral bundle preserves stable record/entity IDs, raw integer enums,
   decimal strings, timestamps, account/unit/classification/project/target links,
   raw relationship fields, transfer endpoints, conversions, tags, and matching
@@ -299,11 +304,10 @@ returned for the checked account file.
 
 The first ignored Realm representative run selected 48 seeds and expanded to 60
 records without reaching its 256-record cap. Its bundle included 23 referenced
-accounts, 12 units, six transfer pairs, projects, classifications, categories,
-targets, conversions, and a recurring period. Portable validation reported zero
-structural errors, two multi-record classification follow-ups, and ten preserved
-relationship identifiers whose target kind is not yet evidenced. Only aggregate
-counts were printed; the local bundle and review remain ignored.
+accounts and 12 units, but exposed excessive repetition among points programs.
+This historical pilot remains useful as broad mapping evidence; it is not the
+recommended interactive sample. Only aggregate counts were printed, and the
+local bundles and reviews remain ignored.
 
 The aggregate CSV evidence pass uniquely matched 57 of the 60 representative
 Realm records with no ambiguous fingerprints. It produced consistent evidence
@@ -313,32 +317,34 @@ types. One event-definition-like expense record and two raw type `7` records
 remain excluded rather than guessed; fingerprints are never used as source
 identity.
 
-The resulting representative preview emits 65 generic Activity rows across 23
-account files: 57 evidenced records plus eight non-zero Realm account opening
-balances. It skips one event definition and the two unresolved type `7` records.
-The aggregate pre-import review reports 134 planned entities, three skips, two
-unsupported items, 19 ambiguous relationship assignments, and no failures.
+The replacement balanced selection uses a requested filler target of 20.
+Required structural coverage produces 23 seeds and relationship closure expands
+it to 30 source records. It covers all 12 observed raw types, 14 accounts in
+four user-facing groups, five units, four transfer pairs, and one recurring
+period. The mapped preview emits 32 generic Activity rows across 14 account
+files, including five non-zero opening balances. It skips one event definition
+and two unresolved type `7` records rather than guessing their meaning.
 
-The approved private representative import then ran against a freshly prepared
-web E2E database through Wealthfolio's existing Activity import UI. All 23
-account files succeeded and persisted all 65 Activities. Replaying every file
-reported 65 duplicates and left the persisted count at 65. Follow-up application
-created 23 accounts, 12 units, five bounded labels, and 45 label assignments. It
-also enabled Spending and opted in the complete reviewed set of imported CASH
-and CREDIT_CARD accounts through the existing Spending settings contract;
-without that step, the imported ledger rows are intentionally absent from the
-Spending view. The six undated valuations, one uncertain record link, and 19
-ambiguous relationships were explicitly skipped. The aggregate-only
-reconciliation completed with zero failures and `readyForFinalCommit: true` for
-this bounded representative scope.
+The approved private representative import first ran against a freshly prepared
+web E2E database through Wealthfolio's existing Activity import UI. The broad
+pilot persisted 65 Activities and replaying it reported 65 duplicates. The
+balanced bundle was then submitted through the same generic check/commit API:
+all 32 rows validated, 31 matched stable source identities, and the one missing
+row imported. The pilot was reduced through normal application APIs to 14
+accounts and 28 human-facing records backed by 32 Activities. Those records
+include four composite transfers, eight assigned categories across ten
+Activities, and account-group coverage of Cash, Credit, Life / Giftcard, and
+Points. Four of the 28 records involve a Points account, avoiding the earlier
+reward-transaction bias. Dates are distributed across the latest two local
+calendar months for useful transaction-list and calendar testing.
 
 This run also exposed and fixed an inconsistent credit-card rule: the import UI
 and core service now both accept `TRANSFER_OUT`, which is required for an
 outgoing card transfer or cash advance. An explicit `TransferGroupId` is treated
 as internal rather than external, and Spending keeps both linked legs visible
-for CASH and CREDIT_CARD accounts. Live reconciliation therefore exposes all 65
-Activities as 59 canonical transaction records, including six two-leg transfer
-records, with no incomplete-transfer health issue.
+for CASH and CREDIT_CARD accounts. Live reconciliation of the current balanced
+sample exposes all 32 Activities as 28 canonical transaction records, including
+four two-leg transfer records, with no incomplete-transfer health issue.
 
 The representative custom units are registered as reward units excluded from net
 worth. Health checks honor that exclusion, so they do not emit false missing-FX
@@ -382,18 +388,18 @@ review.
       deliberately absent where Realm semantics are not yet evidenced.
 - [ ] Importing the same source twice creates no duplicate accounts, records,
       Activities, labels, links, or schedule occurrences. Stable Activity
-      identity and explicit transfer pairing are covered. The private
-      representative replay confirmed all 65 Activity rows as duplicates with no
-      count increase; replay coverage for the other entity classes remains
-      pending.
+      identity and explicit transfer pairing are covered. The broad-pilot replay
+      confirmed all 65 Activity rows as duplicates, and the balanced replay
+      matched 31 of 32 rows before adding its one missing case; replay coverage
+      for the other entity classes remains pending.
 - [x] Economically identical CSV records on distinct source lines remain
       distinct.
 - [x] Representative target account effects reconcile exactly in native units.
 - [x] Representative transaction, Activity, relationship, label, and schedule
       counts reconcile to documented expectations.
-- [x] Spending account opt-in exposes all 65 imported Activities as 59 records;
-      all six transfer pairs render as two-leg composites and produce no
-      incomplete-transfer warning.
+- [x] Spending account opt-in exposes the balanced sample's 32 Activities as 28
+      records; all four transfer pairs render as two-leg composites and produce
+      no incomplete-transfer warning.
 - [x] Reward units excluded from net worth remain reportable in native units and
       do not produce false missing-exchange-rate health issues.
 - [x] Commit failure is transactional or recoverable without an unknown partial
