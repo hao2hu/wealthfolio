@@ -1,4 +1,6 @@
-use crate::accounts::{account_supports_purpose, Account, AccountPurpose, AccountServiceTrait};
+use crate::accounts::{
+    account_supports_purpose_for_account, Account, AccountPurpose, AccountServiceTrait,
+};
 use crate::errors::Result;
 use crate::goals::goals_model::{
     AccountValuationMap, Goal, GoalFundingRule, GoalFundingRuleInput, GoalPlan, GoalSummaryUpdate,
@@ -70,7 +72,7 @@ fn build_retirement_seed_rules(
 
     eligible_accounts
         .iter()
-        .filter(|a| account_supports_purpose(&a.account_type, AccountPurpose::GoalFunding))
+        .filter(|a| account_supports_purpose_for_account(a, AccountPurpose::GoalFunding))
         .filter_map(|a| {
             let remaining_share = (100.0
                 - existing_share_totals.get(&a.id).copied().unwrap_or(0.0))
@@ -430,7 +432,7 @@ impl<T: GoalRepositoryTrait> GoalService<T> {
                     account_id
                 ))
             })?;
-            if !account_supports_purpose(&account.account_type, AccountPurpose::GoalFunding) {
+            if !account_supports_purpose_for_account(&account, AccountPurpose::GoalFunding) {
                 return Err(crate::errors::ValidationError::InvalidInput(format!(
                     "Account '{}' is not eligible for goal funding",
                     account_id

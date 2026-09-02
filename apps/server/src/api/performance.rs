@@ -11,8 +11,8 @@ use axum::{
 };
 use wealthfolio_core::{
     accounts::{
-        account_supports_portfolio_scope, account_supports_purpose, Account, AccountPurpose,
-        AccountServiceTrait, TrackingMode,
+        account_supports_portfolio_scope, account_supports_purpose_for_account, Account,
+        AccountPurpose, AccountServiceTrait, TrackingMode,
     },
     portfolio::{
         income::IncomeSummary,
@@ -48,7 +48,7 @@ async fn calculate_accounts_simple_performance(
             .get_active_non_archived_accounts()?
             .into_iter()
             .filter(|account| {
-                account_supports_purpose(&account.account_type, AccountPurpose::Performance)
+                account_supports_purpose_for_account(account, AccountPurpose::Performance)
             })
             .map(|account| account.id)
             .collect()
@@ -111,7 +111,7 @@ fn account_ids_for_purpose(
         .account_service
         .get_accounts_by_ids(account_ids)?
         .into_iter()
-        .filter(|account| account_supports_purpose(&account.account_type, purpose))
+        .filter(|account| account_supports_purpose_for_account(account, purpose))
         .map(|account| account.id)
         .collect())
 }
@@ -468,9 +468,7 @@ async fn get_income_summary_for_account(
             .account_service
             .get_active_accounts()?
             .into_iter()
-            .filter(|account| {
-                account_supports_purpose(&account.account_type, AccountPurpose::Income)
-            })
+            .filter(|account| account_supports_purpose_for_account(account, AccountPurpose::Income))
             .map(|account| account.id)
             .collect()
     };
@@ -498,9 +496,7 @@ async fn get_income_summary(
             .account_service
             .get_active_accounts()?
             .into_iter()
-            .filter(|account| {
-                account_supports_purpose(&account.account_type, AccountPurpose::Income)
-            })
+            .filter(|account| account_supports_purpose_for_account(account, AccountPurpose::Income))
             .map(|account| account.id)
             .collect(),
         Some(filter) => {

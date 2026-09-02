@@ -10,7 +10,7 @@ use axum::{
     Json, Router,
 };
 use wealthfolio_core::{
-    accounts::{account_supports_purpose, AccountPurpose, AccountServiceTrait},
+    accounts::{account_supports_purpose_for_account, AccountPurpose, AccountServiceTrait},
     limits::{ContributionLimit, DepositsCalculation, NewContributionLimit},
 };
 
@@ -35,7 +35,7 @@ fn validate_contribution_limit_accounts(
     let allowed: std::collections::HashSet<String> = accounts
         .into_iter()
         .filter(|account| {
-            account_supports_purpose(&account.account_type, AccountPurpose::ContributionLimits)
+            account_supports_purpose_for_account(account, AccountPurpose::ContributionLimits)
         })
         .map(|account| account.id)
         .collect();

@@ -340,6 +340,13 @@ impl NetWorthService {
             Decimal::ZERO
         }
     }
+
+    fn non_cash_spending_asset_value(valuation: &DailyAccountValuation) -> Decimal {
+        valuation
+            .cash_balance_base
+            .round_dp(DECIMAL_PRECISION)
+            .max(Decimal::ZERO)
+    }
 }
 
 #[async_trait]
@@ -392,7 +399,8 @@ impl NetWorthServiceTrait for NetWorthService {
 
             let account_category = Self::categorize_by_account_type(&account.account_type);
             let is_liability_account = is_liability_account_type(&account.account_type);
-            let stored_account_valuation = if is_liability_account {
+            let is_non_cash_spending_asset = account.is_non_cash_spending_asset();
+            let stored_account_valuation = if is_liability_account || is_non_cash_spending_asset {
                 None
             } else {
                 stored_valuations_by_account.get(account_id)
@@ -594,10 +602,18 @@ impl NetWorthServiceTrait for NetWorthService {
                 // Name by account (with currency suffix) so the Cash drill-down
                 // lists each account distinctly instead of repeating "Cash (USD)".
                 let (asset_id, name, market_value_base, category) = (
-                    format!("CASH:{}:{}", account.id, currency),
+                    if is_non_cash_spending_asset {
+                        format!("OTHER:{}:{}", account.id, currency)
+                    } else {
+                        format!("CASH:{}:{}", account.id, currency)
+                    },
                     Some(format!("{} ({})", account.name, currency)),
                     cash_base,
-                    AssetCategory::Cash,
+                    if is_non_cash_spending_asset {
+                        AssetCategory::Other
+                    } else {
+                        AssetCategory::Cash
+                    },
                 );
 
                 valuations.push(ValuationInfo {
@@ -606,7 +622,7 @@ impl NetWorthServiceTrait for NetWorthService {
                     market_value_base,
                     valuation_date: snapshot.snapshot_date,
                     category,
-                    is_cash_like: true,
+                    is_cash_like: !is_non_cash_spending_asset,
                 });
             }
         }
@@ -737,7 +753,9 @@ impl NetWorthServiceTrait for NetWorthService {
         for account in accounts {
             // Liability accounts (e.g. credit cards) are tracked separately as
             // liabilities/cash assets below; excluding them here avoids double-counting.
-            if is_liability_account_type(&account.account_type) {
+            if is_liability_account_type(&account.account_type)
+                || account.is_non_cash_spending_asset()
+            {
                 continue;
             }
             let valuations = self.valuation_repository.get_historical_valuations(
@@ -856,12 +874,17 @@ impl NetWorthServiceTrait for NetWorthService {
         }
 
         // =====================================================================
-        // 5. Load credit card liability valuations
+        // 5. Load credit-card and non-cash spending-asset valuations
         // =====================================================================
         let accounts = self.account_repository.list(None, Some(false), None)?;
         let credit_card_account_ids: Vec<String> = accounts
             .iter()
             .filter(|account| is_liability_account_type(&account.account_type))
+            .map(|account| account.id.clone())
+            .collect();
+        let non_cash_spending_asset_account_ids: Vec<String> = accounts
+            .iter()
+            .filter(|account| account.is_non_cash_spending_asset())
             .map(|account| account.id.clone())
             .collect();
 
@@ -870,6 +893,9 @@ impl NetWorthServiceTrait for NetWorthService {
         let mut credit_card_assets_by_date: BTreeMap<NaiveDate, HashMap<String, Decimal>> =
             BTreeMap::new();
         let mut credit_card_liabilities_by_date: BTreeMap<NaiveDate, HashMap<String, Decimal>> =
+            BTreeMap::new();
+        let mut initial_non_cash_spending_assets: HashMap<String, Decimal> = HashMap::new();
+        let mut non_cash_spending_assets_by_date: BTreeMap<NaiveDate, HashMap<String, Decimal>> =
             BTreeMap::new();
 
         for account_id in &credit_card_account_ids {
@@ -911,6 +937,34 @@ impl NetWorthServiceTrait for NetWorthService {
             }
         }
 
+        for account_id in &non_cash_spending_asset_account_ids {
+            if let Some(initial_valuation) = self
+                .valuation_repository
+                .get_historical_valuations(account_id, None, Some(history_seed_date))?
+                .into_iter()
+                .max_by_key(|valuation| valuation.valuation_date)
+            {
+                initial_non_cash_spending_assets.insert(
+                    account_id.clone(),
+                    Self::non_cash_spending_asset_value(&initial_valuation),
+                );
+            }
+
+            for valuation in self.valuation_repository.get_historical_valuations(
+                account_id,
+                Some(start_date),
+                Some(end_date),
+            )? {
+                non_cash_spending_assets_by_date
+                    .entry(valuation.valuation_date)
+                    .or_default()
+                    .insert(
+                        account_id.clone(),
+                        Self::non_cash_spending_asset_value(&valuation),
+                    );
+            }
+        }
+
         // =====================================================================
         // 6. Determine date range (Rule 1: start from first portfolio date)
         // =====================================================================
@@ -939,17 +993,24 @@ impl NetWorthServiceTrait for NetWorthService {
                     all_dates.push(*date);
                 }
             }
+            for date in non_cash_spending_assets_by_date.keys() {
+                if *date >= first_pf_date && !all_dates.contains(date) {
+                    all_dates.push(*date);
+                }
+            }
         } else {
             // Edge case: no portfolio data, only alternative assets/liabilities.
             all_dates.extend(quotes_by_date.keys().cloned());
             all_dates.extend(credit_card_assets_by_date.keys().cloned());
             all_dates.extend(credit_card_liabilities_by_date.keys().cloned());
+            all_dates.extend(non_cash_spending_assets_by_date.keys().cloned());
 
             // Also add start_date if we have initial values but no quotes in range
             if all_dates.is_empty()
                 && (!initial_asset_values.is_empty()
                     || !initial_credit_card_assets.is_empty()
-                    || !initial_credit_card_liabilities.is_empty())
+                    || !initial_credit_card_liabilities.is_empty()
+                    || !initial_non_cash_spending_assets.is_empty())
             {
                 all_dates.push(start_date);
             }
@@ -979,6 +1040,7 @@ impl NetWorthServiceTrait for NetWorthService {
         let mut current_asset_values = initial_asset_values.clone();
         let mut current_credit_card_assets = initial_credit_card_assets.clone();
         let mut current_credit_card_liabilities = initial_credit_card_liabilities.clone();
+        let mut current_non_cash_spending_assets = initial_non_cash_spending_assets.clone();
 
         let mut history: Vec<NetWorthHistoryPoint> = Vec::new();
 
@@ -1007,6 +1069,11 @@ impl NetWorthServiceTrait for NetWorthService {
                     current_credit_card_assets.insert(account_id.clone(), *value);
                 }
             }
+            if let Some(assets_on_date) = non_cash_spending_assets_by_date.get(&date) {
+                for (account_id, value) in assets_on_date {
+                    current_non_cash_spending_assets.insert(account_id.clone(), *value);
+                }
+            }
 
             // Skip if portfolio not yet initialized (Rule 1)
             // Exception: if there's no portfolio data at all, include dates with alt assets
@@ -1029,8 +1096,12 @@ impl NetWorthServiceTrait for NetWorthService {
             let credit_card_liabilities_value: Decimal =
                 current_credit_card_liabilities.values().sum();
             let credit_card_assets_value: Decimal = current_credit_card_assets.values().sum();
-            let total_assets =
-                current_portfolio.value + alt_assets_value + credit_card_assets_value;
+            let non_cash_spending_assets_value: Decimal =
+                current_non_cash_spending_assets.values().sum();
+            let total_assets = current_portfolio.value
+                + alt_assets_value
+                + credit_card_assets_value
+                + non_cash_spending_assets_value;
             let total_liabilities = liabilities_value + credit_card_liabilities_value;
             let net_worth = total_assets - total_liabilities;
 
@@ -1050,6 +1121,12 @@ impl NetWorthServiceTrait for NetWorthService {
                 breakdown.insert(
                     Self::category_key(AssetCategory::Investment).to_string(),
                     current_portfolio.investments,
+                );
+            }
+            if !non_cash_spending_assets_value.is_zero() {
+                breakdown.insert(
+                    Self::category_key(AssetCategory::Other).to_string(),
+                    non_cash_spending_assets_value,
                 );
             }
             for (symbol, value) in &current_asset_values {

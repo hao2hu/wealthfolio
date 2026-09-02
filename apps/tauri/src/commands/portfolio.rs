@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use wealthfolio_core::{
     accounts::{
-        account_supports_portfolio_scope, account_supports_purpose, Account, AccountPurpose,
-        TrackingMode,
+        account_supports_portfolio_scope, account_supports_purpose_for_account, Account,
+        AccountPurpose, TrackingMode,
     },
     allocation::{AllocationHoldings, PortfolioAllocations},
     health::HealthServiceTrait,
@@ -135,7 +135,7 @@ fn income_account_ids(
         .get_accounts_by_ids(account_ids)
         .map_err(|e| e.to_string())?
         .into_iter()
-        .filter(|account| account_supports_purpose(&account.account_type, AccountPurpose::Income))
+        .filter(|account| account_supports_purpose_for_account(account, AccountPurpose::Income))
         .map(|account| account.id)
         .collect())
 }
@@ -318,7 +318,7 @@ pub async fn get_asset_holdings(
 
     let mut result = Vec::new();
     for account in accounts {
-        if !account_supports_purpose(&account.account_type, AccountPurpose::Holdings) {
+        if !account_supports_purpose_for_account(&account, AccountPurpose::Holdings) {
             continue;
         }
         if let Ok(Some(holding)) = state
@@ -592,9 +592,7 @@ pub async fn get_income_summary(
             .get_active_accounts()
             .map_err(|e| format!("Failed to fetch active accounts: {}", e))?
             .into_iter()
-            .filter(|account| {
-                account_supports_purpose(&account.account_type, AccountPurpose::Income)
-            })
+            .filter(|account| account_supports_purpose_for_account(account, AccountPurpose::Income))
             .map(|account| account.id)
             .collect()
     };

@@ -21,7 +21,7 @@ pub fn account_in_portfolio_scope(account: &Account) -> bool {
 
 /// Returns true when an account belongs in a portfolio reporting scope for a purpose.
 pub fn account_supports_portfolio_scope(account: &Account, purpose: AccountPurpose) -> bool {
-    account_in_portfolio_scope(account) && account_supports_purpose(&account.account_type, purpose)
+    account_in_portfolio_scope(account) && account_supports_purpose_for_account(account, purpose)
 }
 
 #[cfg(test)]

@@ -83,6 +83,22 @@ pub fn account_supports_purpose(account_type: &str, purpose: AccountPurpose) -> 
     }
 }
 
+/// Returns whether a concrete account supports a product surface.
+///
+/// Non-cash spending assets retain cash-account transaction semantics, but do
+/// not participate in investment reports, holdings, income, goals, or limits.
+pub fn account_supports_purpose_for_account(
+    account: &super::Account,
+    purpose: AccountPurpose,
+) -> bool {
+    if !account_supports_purpose(&account.account_type, purpose) {
+        return false;
+    }
+
+    !account.is_non_cash_spending_asset()
+        || matches!(purpose, AccountPurpose::Spending | AccountPurpose::NetWorth)
+}
+
 pub fn account_capabilities(account_type: &str) -> AccountCapabilities {
     AccountCapabilities {
         spending: account_supports_purpose(account_type, AccountPurpose::Spending),
@@ -118,6 +134,7 @@ pub fn is_retirement_eligible_account_type(account_type: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::Account;
 
     #[test]
     fn credit_card_account_semantics_are_distinct_from_cash() {
@@ -206,6 +223,33 @@ mod tests {
                 account_type,
                 AccountPurpose::NetWorth
             ));
+        }
+    }
+
+    #[test]
+    fn non_cash_spending_assets_stay_out_of_investment_surfaces() {
+        let account = Account {
+            account_type: account_types::CASH.to_string(),
+            meta: Some(r#"{"spending":{"balanceKind":"reward"}}"#.to_string()),
+            ..Account::default()
+        };
+
+        assert!(account_supports_purpose_for_account(
+            &account,
+            AccountPurpose::Spending
+        ));
+        assert!(account_supports_purpose_for_account(
+            &account,
+            AccountPurpose::NetWorth
+        ));
+        for purpose in [
+            AccountPurpose::Performance,
+            AccountPurpose::Holdings,
+            AccountPurpose::Income,
+            AccountPurpose::GoalFunding,
+            AccountPurpose::ContributionLimits,
+        ] {
+            assert!(!account_supports_purpose_for_account(&account, purpose));
         }
     }
 }

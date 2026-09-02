@@ -1259,6 +1259,24 @@ async fn test_cash_included_in_investments() {
 }
 
 #[tokio::test]
+async fn test_reward_balance_is_other_asset_instead_of_cash() {
+    let mut account = create_test_account("rewards", "CASH", "USD");
+    account.meta = Some(r#"{"spending":{"balanceKind":"reward"}}"#.to_string());
+    let mut balances = HashMap::new();
+    balances.insert("USD".to_string(), dec!(500));
+    let snapshot = create_test_snapshot("rewards", vec![], balances);
+
+    let service = create_net_worth_service(vec![account], vec![], vec![snapshot], vec![]);
+    let date = NaiveDate::from_ymd_opt(2024, 1, 15).unwrap();
+    let result = service.get_net_worth(date).await.unwrap();
+
+    assert_eq!(result.net_worth, dec!(500));
+    assert_eq!(get_category_value(&result, "otherAssets"), dec!(500));
+    assert_eq!(get_category_value(&result, "cash"), Decimal::ZERO);
+    assert_eq!(get_category_value(&result, "investments"), Decimal::ZERO);
+}
+
+#[tokio::test]
 async fn test_credit_card_negative_balance_is_liability() {
     let account = create_test_account("card1", "CREDIT_CARD", "USD");
     let mut cash = HashMap::new();
@@ -1683,6 +1701,28 @@ async fn test_no_quote_falls_back_to_cost_basis() {
 // ============================================================================
 // Net Worth History Tests
 // ============================================================================
+
+#[test]
+fn test_reward_history_is_other_asset_instead_of_portfolio_cash() {
+    let d1 = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+    let d2 = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
+    let mut account = create_test_account("rewards", "CASH", "USD");
+    account.meta = Some(r#"{"spending":{"balanceKind":"reward"}}"#.to_string());
+    let valuations = vec![
+        create_account_valuation("rewards", d1, dec!(500)),
+        create_account_valuation("rewards", d2, dec!(650)),
+    ];
+    let service =
+        create_net_worth_service_with_valuations(vec![account], vec![], vec![], vec![], valuations);
+
+    let history = service.get_net_worth_history(d1, d2).unwrap();
+
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].net_worth, dec!(500));
+    assert_eq!(history[0].breakdown.get("otherAssets"), Some(&dec!(500)));
+    assert_eq!(history[0].breakdown.get("cash"), None);
+    assert_eq!(history[1].net_worth, dec!(650));
+}
 
 #[test]
 fn test_history_basic_portfolio_with_alt_assets() {

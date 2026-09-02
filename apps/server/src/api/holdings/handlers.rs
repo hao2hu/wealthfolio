@@ -9,7 +9,9 @@ use rust_decimal::Decimal;
 use wealthfolio_core::portfolios::{AccountScope, ResolvedAccountScope};
 use wealthfolio_core::utils::time_utils::{parse_user_timezone_or_default, user_today};
 use wealthfolio_core::{
-    accounts::{account_supports_purpose, AccountPurpose, AccountServiceTrait, TrackingMode},
+    accounts::{
+        account_supports_purpose_for_account, AccountPurpose, AccountServiceTrait, TrackingMode,
+    },
     lots::AssetLotView,
     portfolio::{
         allocation::{AllocationHoldings, PortfolioAllocations},
@@ -239,7 +241,7 @@ pub async fn get_asset_holdings(
 
     let mut result = Vec::new();
     for account in accounts {
-        if !account_supports_purpose(&account.account_type, AccountPurpose::Holdings) {
+        if !account_supports_purpose_for_account(&account, AccountPurpose::Holdings) {
             continue;
         }
         if let Ok(Some(holding)) = state

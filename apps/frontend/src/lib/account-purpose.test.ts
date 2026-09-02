@@ -59,4 +59,21 @@ describe("account purpose policy", () => {
       AccountType.CREDIT_CARD,
     );
   });
+
+  it("keeps points and stored value in spending and net worth but out of investments", () => {
+    for (const balanceKind of ["reward", "stored_value"]) {
+      const account = {
+        accountType: AccountType.CASH,
+        meta: JSON.stringify({ spending: { balanceKind } }),
+      };
+
+      expect(accountSupportsPurpose(account, AccountPurpose.SPENDING)).toBe(true);
+      expect(accountSupportsPurpose(account, AccountPurpose.NET_WORTH)).toBe(true);
+      expect(accountSupportsPurpose(account, AccountPurpose.PERFORMANCE)).toBe(false);
+      expect(accountSupportsPurpose(account, AccountPurpose.HOLDINGS)).toBe(false);
+      expect(accountSupportsPurpose(account, AccountPurpose.INCOME)).toBe(false);
+      expect(accountSupportsPurpose(account, AccountPurpose.GOAL_FUNDING)).toBe(false);
+      expect(accountSupportsPurpose(account, AccountPurpose.CONTRIBUTION_LIMITS)).toBe(false);
+    }
+  });
 });

@@ -112,18 +112,38 @@ export function accountPurposeAccountTypes(purpose: AccountPurpose): readonly Ac
 }
 
 export function accountSupportsPurpose(
-  accountOrType: { accountType?: string } | string | undefined,
+  accountOrType: { accountType?: string; meta?: string } | string | undefined,
   purpose: AccountPurpose,
 ): boolean {
   const accountType =
     typeof accountOrType === "string" ? accountOrType : accountOrType?.accountType;
-  return (ACCOUNT_PURPOSE_TYPES[purpose] as readonly AccountType[]).includes(
+  const supportsType = (ACCOUNT_PURPOSE_TYPES[purpose] as readonly AccountType[]).includes(
     accountType as AccountType,
+  );
+  if (!supportsType || typeof accountOrType === "string" || !accountOrType?.meta) {
+    return supportsType;
+  }
+
+  let balanceKind: unknown;
+  try {
+    const meta = JSON.parse(accountOrType.meta) as {
+      spending?: { balanceKind?: unknown };
+    };
+    balanceKind = meta.spending?.balanceKind;
+  } catch {
+    return supportsType;
+  }
+
+  const isNonCashSpendingAsset = balanceKind === "reward" || balanceKind === "stored_value";
+  return (
+    !isNonCashSpendingAsset ||
+    purpose === AccountPurpose.SPENDING ||
+    purpose === AccountPurpose.NET_WORTH
   );
 }
 
 export function accountCapabilities(
-  accountOrType: { accountType?: string } | string | undefined,
+  accountOrType: { accountType?: string; meta?: string } | string | undefined,
 ): AccountCapabilities {
   return {
     spending: accountSupportsPurpose(accountOrType, AccountPurpose.SPENDING),

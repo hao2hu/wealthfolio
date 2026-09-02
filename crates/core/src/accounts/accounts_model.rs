@@ -251,6 +251,30 @@ pub struct Account {
 }
 
 impl Account {
+    /// Returns true for spending balances that are assets but are not cash,
+    /// such as reward points and gift cards.
+    pub fn is_non_cash_spending_asset(&self) -> bool {
+        let Some(meta) = self
+            .meta
+            .as_deref()
+            .map(str::trim)
+            .filter(|meta| !meta.is_empty())
+        else {
+            return false;
+        };
+        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(meta) else {
+            return false;
+        };
+
+        matches!(
+            parsed
+                .get("spending")
+                .and_then(|spending| spending.get("balanceKind"))
+                .and_then(serde_json::Value::as_str),
+            Some("reward" | "stored_value")
+        )
+    }
+
     pub fn cash_allocation_category_id(&self) -> Option<String> {
         let meta = self.meta.as_deref()?.trim();
         if meta.is_empty() {

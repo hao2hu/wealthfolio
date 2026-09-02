@@ -114,6 +114,25 @@ mod tests {
     }
 
     #[test]
+    fn non_cash_spending_asset_reads_reward_and_stored_value_metadata() {
+        for balance_kind in ["reward", "stored_value"] {
+            let account = Account {
+                meta: Some(format!(
+                    r#"{{"spending":{{"balanceKind":"{balance_kind}"}}}}"#
+                )),
+                ..Account::default()
+            };
+            assert!(account.is_non_cash_spending_asset());
+        }
+
+        let cash = Account {
+            meta: Some(r#"{"spending":{"balanceKind":"cash"}}"#.to_string()),
+            ..Account::default()
+        };
+        assert!(!cash.is_non_cash_spending_asset());
+    }
+
+    #[test]
     fn test_credit_card_rejects_holdings_tracking_mode() {
         let account = NewAccount {
             id: None,
